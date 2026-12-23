@@ -454,6 +454,8 @@ class BreadboardCircuit {
         placedChips.clear()
         wires.clear()
         passives.clear()
+        capacitorVoltages.clear()
+        lastAnalogTickNanos = null
         stablePinLevelsLastStep.clear()
         burnedChipIds.clear()
         chipExplosionTimestamps.clear()
@@ -484,6 +486,7 @@ class BreadboardCircuit {
         }
         copy.wires.addAll(this.wires)
         copy.passives.addAll(this.passives)
+        copy.capacitorVoltages.putAll(this.capacitorVoltages)
         for (i in 0 until 8) {
             copy.switches[i] = this.switches[i]
         }
@@ -513,12 +516,27 @@ class BreadboardCircuit {
         }
     }
 
+    private val capacitorVoltages = mutableMapOf<String, Double>()
+    private var lastAnalogTickNanos: Long? = null
+
     var dcResult = DcSolver.Result(emptyMap(), emptyMap())
         private set
 
     fun step() {
         rebuildNetlist()
-        dcResult = DcSolver.solve(passives) { dsu.find(it) }
+        val now = System.nanoTime()
+        val dt = lastAnalogTickNanos?.let { ((now - it) / 1e9).coerceIn(1e-6, 0.1) } ?: 0.001
+        lastAnalogTickNanos = now
+        val capacitors = passives.filterIsInstance<PassiveComponent.Capacitor>()
+        capacitorVoltages.keys.retainAll(capacitors.map { it.id }.toSet())
+        dcResult = DcSolver.solve(passives, dt, capacitorVoltages) { dsu.find(it) }
+        if (dcResult.error == null) {
+            for (p in capacitors) {
+                val a = dcResult.voltages[dsu.find(p.socketA)] ?: continue
+                val b = dcResult.voltages[dsu.find(p.socketB)] ?: continue
+                capacitorVoltages[p.id] = a - b
+            }
+        }
         isOscillationClamped = false
         contentionDetected = false
 
