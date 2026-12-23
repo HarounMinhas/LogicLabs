@@ -48,6 +48,7 @@ object DcSolver {
                 val row = n + k
                 index[net(battery.socketA)]?.let { m[it][row] += 1.0; m[row][it] += 1.0 }
                 index[net(battery.socketB)]?.let { m[it][row] -= 1.0; m[row][it] -= 1.0 }
+                m[row][row] -= battery.internalResistanceOhms
                 m[row][size] = battery.voltage
             }
             for (col in 0 until size) {
@@ -63,13 +64,13 @@ object DcSolver {
             }
             val volts = nodes.associateWith { index[it]?.let { i -> m[i][size] } ?: 0.0 }
             fun drop(p: PassiveComponent) = volts.getValue(net(p.socketA)) - volts.getValue(net(p.socketB))
-            val next = leds.filter { drop(it) > it.forwardVoltage + 1e-9 }.map { it.id }.toSet()
+            val next = leds.filter { if (it.id in conducting) drop(it) >= it.forwardVoltage - 1e-9 else drop(it) > it.forwardVoltage + 1e-9 }.map { it.id }.toSet()
             if (next == conducting) {
                 val currents = active.associate { p ->
                     p.id to when (p) {
                         is PassiveComponent.Capacitor -> capacitorG(p) * (drop(p) - (previousVoltages[p.id] ?: 0.0))
                         is PassiveComponent.Resistor -> drop(p) / p.resistanceOhms
-                        is PassiveComponent.Led -> if (p.id in conducting) (drop(p) - p.forwardVoltage) / p.dynamicResistanceOhms else 0.0
+                        is PassiveComponent.Led -> if (p.id in conducting) ((drop(p) - p.forwardVoltage) / p.dynamicResistanceOhms).coerceAtLeast(0.0) else 0.0
                         is PassiveComponent.Battery -> m[n + batteries.indexOf(p)][size]
                         else -> 0.0
                     }
@@ -78,6 +79,6 @@ object DcSolver {
             }
             conducting = next
         }
-        return Result(emptyMap(), emptyMap(), "LED operating point did not converge")
+        return Result(emptyMap(), emptyMap(), "Diode operating point did not converge")
     }
 }
