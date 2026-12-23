@@ -48,4 +48,35 @@ sealed class PassiveComponent(
         override val socketB: Int,
         val capacitancePicoFarads: Long = 100_000L // 100nF
     ) : PassiveComponent(id, socketA, socketB)
+
+    /** socketA is the anode; socketB is the cathode. */
+    data class Led(
+        override val id: String,
+        override val socketA: Int,
+        override val socketB: Int,
+        val forwardVoltage: Double = 2.0,
+        val dynamicResistanceOhms: Double = 20.0
+    ) : PassiveComponent(id, socketA, socketB) {
+        init {
+            require(forwardVoltage.isFinite() && forwardVoltage > 0)
+            require(dynamicResistanceOhms.isFinite() && dynamicResistanceOhms > 0)
+        }
+    }
+
+    /** socketA is positive; socketB is negative. */
+    data class Battery(
+        override val id: String,
+        override val socketA: Int,
+        override val socketB: Int,
+        val voltage: Double = 5.0
+    ) : PassiveComponent(id, socketA, socketB) {
+        init { require(voltage.isFinite() && voltage > 0) }
+    }
+
+    data class Switch(
+        override val id: String,
+        override val socketA: Int,
+        override val socketB: Int,
+        val closed: Boolean = false
+    ) : PassiveComponent(id, socketA, socketB)
 }
