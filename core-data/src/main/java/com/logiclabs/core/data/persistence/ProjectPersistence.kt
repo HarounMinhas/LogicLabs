@@ -2,6 +2,7 @@ package com.logiclabs.core.data.persistence
 
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.bridge.model.WireColor
+import com.logiclabs.core.bridge.model.PassiveComponent
 import kotlinx.serialization.Serializable
 
 /**
@@ -40,6 +41,18 @@ data class SerializedWire(
  * 1 Hz, which is the bench's factory state.
  */
 @Serializable
+data class SerializedComponent(
+    val id: String,
+    val kind: String,
+    val socketA: Int,
+    val socketB: Int,
+    val integerValue: Long = 0,
+    val voltage: Double = 0.0,
+    val dynamicResistance: Double = 20.0,
+    val closed: Boolean = false
+)
+
+@Serializable
 data class SerializedProject(
     /** Blank on a project that has never been saved; minted by the repository. */
     val id: String = "",
@@ -52,7 +65,8 @@ data class SerializedProject(
     val masterPower: Boolean = true,
     val clockFrequencyHz: Double = 1.0,
     val clockRunning: Boolean = true,
-    val activeLabId: String? = null
+    val activeLabId: String? = null,
+    val components: List<SerializedComponent> = emptyList()
 )
 
 /**
@@ -89,7 +103,16 @@ object ProjectPersistence {
         masterPower = circuit.masterPower,
         clockFrequencyHz = circuit.clockFrequencyHz,
         clockRunning = circuit.clockRunning,
-        activeLabId = activeLabId
+        activeLabId = activeLabId,
+        components = circuit.passives.map { p ->
+            when (p) {
+                is PassiveComponent.Resistor -> SerializedComponent(p.id, "resistor", p.socketA, p.socketB, integerValue = p.resistanceOhms)
+                is PassiveComponent.Capacitor -> SerializedComponent(p.id, "capacitor", p.socketA, p.socketB, integerValue = p.capacitancePicoFarads)
+                is PassiveComponent.Led -> SerializedComponent(p.id, "led", p.socketA, p.socketB, voltage = p.forwardVoltage, dynamicResistance = p.dynamicResistanceOhms)
+                is PassiveComponent.Battery -> SerializedComponent(p.id, "battery", p.socketA, p.socketB, voltage = p.voltage)
+                is PassiveComponent.Switch -> SerializedComponent(p.id, "switch", p.socketA, p.socketB, closed = p.closed)
+            }
+        }
     )
 
     fun deserialize(project: SerializedProject, circuit: BreadboardCircuit) {
@@ -106,6 +129,16 @@ object ProjectPersistence {
                 WireColor.RED
             }
             circuit.addWire(w.startSocket, w.endSocket, color, w.isManhattan, w.id)
+        }
+        for (p in project.components) {
+            when (p.kind) {
+                "resistor" -> circuit.addResistor(p.socketA, p.socketB, p.integerValue, p.id)
+                "capacitor" -> circuit.addCapacitor(p.socketA, p.socketB, p.integerValue, p.id)
+                "led" -> circuit.addLed(p.socketA, p.socketB, p.voltage, p.dynamicResistance, p.id)
+                "battery" -> circuit.addBattery(p.socketA, p.socketB, p.voltage, p.id)
+                "switch" -> circuit.addSwitch(p.socketA, p.socketB, p.closed, p.id)
+                else -> throw IllegalArgumentException("Unknown component kind: ${p.kind}")
+            }
         }
         for (i in project.switches.indices) {
             if (i in circuit.switches.indices) {
