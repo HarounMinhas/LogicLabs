@@ -7,8 +7,11 @@ import kotlin.math.abs
 object DcSolver {
     data class Result(val voltages: Map<Int, Double>, val currents: Map<String, Double>, val error: String? = null)
 
-    fun solve(parts: List<PassiveComponent>, net: (Int) -> Int): Result {
-        val active = parts.filter { it is PassiveComponent.Resistor || it is PassiveComponent.Battery || it is PassiveComponent.Led }
+    fun solve(parts: List<PassiveComponent>, dtSeconds: Double? = null,
+        previousVoltages: Map<String, Double> = emptyMap(), net: (Int) -> Int): Result {
+        require(dtSeconds == null || (dtSeconds.isFinite() && dtSeconds > 0))
+        fun capacitorG(p: PassiveComponent.Capacitor) = p.capacitancePicoFarads * 1e-12 / dtSeconds!!
+        val active = parts.filter { it is PassiveComponent.Resistor || it is PassiveComponent.Battery || it is PassiveComponent.Led || (dtSeconds != null && it is PassiveComponent.Capacitor) }
         if (active.isEmpty()) return Result(emptyMap(), emptyMap())
         val nodes = active.flatMap { listOf(net(it.socketA), net(it.socketB)) }.distinct()
         val batteries = active.filterIsInstance<PassiveComponent.Battery>()
@@ -34,6 +37,7 @@ object DcSolver {
                 val a = net(part.socketA)
                 val b = net(part.socketB)
                 when (part) {
+                    is PassiveComponent.Capacitor -> stamp(a, b, capacitorG(part), previousVoltages[part.id] ?: 0.0)
                     is PassiveComponent.Resistor -> stamp(a, b, 1.0 / part.resistanceOhms, 0.0)
                     is PassiveComponent.Led -> if (part.id in conducting)
                         stamp(a, b, 1.0 / part.dynamicResistanceOhms, part.forwardVoltage)
@@ -63,6 +67,7 @@ object DcSolver {
             if (next == conducting) {
                 val currents = active.associate { p ->
                     p.id to when (p) {
+                        is PassiveComponent.Capacitor -> capacitorG(p) * (drop(p) - (previousVoltages[p.id] ?: 0.0))
                         is PassiveComponent.Resistor -> drop(p) / p.resistanceOhms
                         is PassiveComponent.Led -> if (p.id in conducting) (drop(p) - p.forwardVoltage) / p.dynamicResistanceOhms else 0.0
                         is PassiveComponent.Battery -> m[n + batteries.indexOf(p)][size]
