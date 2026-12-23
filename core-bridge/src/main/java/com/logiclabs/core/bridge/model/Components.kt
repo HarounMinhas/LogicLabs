@@ -68,9 +68,13 @@ sealed class PassiveComponent(
         override val id: String,
         override val socketA: Int,
         override val socketB: Int,
-        val voltage: Double = 5.0
+        val voltage: Double = 5.0,
+        val internalResistanceOhms: Double = 0.0
     ) : PassiveComponent(id, socketA, socketB) {
-        init { require(voltage.isFinite() && voltage > 0) }
+        init {
+            require(voltage.isFinite() && voltage > 0)
+            require(internalResistanceOhms.isFinite() && internalResistanceOhms >= 0)
+        }
     }
 
     data class Switch(
