@@ -1,6 +1,8 @@
 package com.logiclabs.feature.breadboard.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -78,6 +80,9 @@ fun BreadboardCanvas(
     onCircuitChanged: (() -> Unit)? = null
 ) {
     var showComponents by remember { mutableStateOf(false) }
+    var placement by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var firstSocket by remember { mutableStateOf<Int?>(null) }
+    var placementError by remember { mutableStateOf("") }
     val density = LocalDensity.current.density
     val mapper = remember { BreadboardGeometryMapper() }
     val state = remember { BreadboardCanvasState() }
@@ -233,7 +238,53 @@ fun BreadboardCanvas(
             if (showComponents) ComponentPanel(circuit, {
                 state.circuitVersion.value++
                 onChanged?.invoke()
-            }, { showComponents = false })
+            }, { showComponents = false }, { kind, value ->
+                placement = kind to value
+                firstSocket = null
+                placementError = ""
+                showComponents = false
+            })
+            if (placement != null) {
+                Box(Modifier.fillMaxSize().pointerInput(placement) {
+                    detectTapGestures { point ->
+                        hitTester.reset()
+                        val socket = hitTester.resolve(state.toBoard(point), density, state.scale.value)
+                        hitTester.reset()
+                        if (socket != null && socket in 0 until 1896) {
+                            val first = firstSocket
+                            if (first == null) firstSocket = socket
+                            else if (first != socket) {
+                                try {
+                                    val (kind, value) = placement ?: return@detectTapGestures
+                                    when (kind) {
+                                        "Resistor" -> circuit.addResistor(first, socket, value.toLong())
+                                        "Capacitor" -> circuit.addCapacitor(first, socket, value.toLong())
+                                        "LED" -> circuit.addLed(first, socket, value.toDouble())
+                                        "Battery" -> circuit.addBattery(first, socket, value.toDouble())
+                                        else -> circuit.addSwitch(first, socket)
+                                    }
+                                    circuit.step()
+                                    state.circuitVersion.value++
+                                    onChanged?.invoke()
+                                    placement = null
+                                    firstSocket = null
+                                } catch (e: IllegalArgumentException) {
+                                    placementError = e.message ?: "Invalid component"
+                                }
+                            }
+                        }
+                    }
+                }) {
+                    androidx.compose.foundation.layout.Column(Modifier.align(androidx.compose.ui.Alignment.TopCenter)) {
+                        androidx.compose.material3.Text(if (firstSocket == null) "Tap first terminal (A)" else "Tap second terminal (B)")
+                        if (placementError.isNotEmpty()) androidx.compose.material3.Text(placementError)
+                        androidx.compose.material3.TextButton(onClick = {
+                            placement = null
+                            firstSocket = null
+                        }) { androidx.compose.material3.Text("Cancel") }
+                    }
+                }
+            }
 
             BreadboardControls(
                 state = state,
