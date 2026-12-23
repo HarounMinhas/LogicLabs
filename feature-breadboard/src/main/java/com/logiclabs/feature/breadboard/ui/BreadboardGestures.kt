@@ -87,7 +87,45 @@ fun Modifier.breadboardGestures(
 
         val wireDrawing = isWireModeActive && !isWireSelectMode
 
+        val hitPassive = if (!isWireModeActive && !isWireSelectMode && handleIndex < 0 && hitChip == null) {
+            circuit.passives.minByOrNull {
+                val center = (mapper.getSocketPosition(it.socketA) + mapper.getSocketPosition(it.socketB)) / 2f
+                (center - boardDown).getDistance()
+            }?.takeIf {
+                val center = (mapper.getSocketPosition(it.socketA) + mapper.getSocketPosition(it.socketB)) / 2f
+                (center - boardDown).getDistance() * scaleAtDown <= 18f * density
+            }
+        } else null
+
         when {
+            hitPassive != null -> {
+                val originalA = mapper.getSocketPosition(hitPassive.socketA)
+                val originalB = mapper.getSocketPosition(hitPassive.socketB)
+                var delta = Offset.Zero
+                var cancelled = false
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.asPinch(state)) { cancelled = true; break }
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    delta = state.toBoard(change.position) - boardDown
+                    change.consume()
+                    if (!change.pressed) break
+                }
+                if (!cancelled && delta.getDistance() * scaleAtDown > dragSlop) {
+                    hitTester.reset()
+                    val a = hitTester.resolve(originalA + delta, density, state.scale.value)
+                    hitTester.reset()
+                    val b = hitTester.resolve(originalB + delta, density, state.scale.value)
+                    hitTester.reset()
+                    if (a != null && b != null && a != b && a in 0 until 1896 && b in 0 until 1896) {
+                        if (circuit.movePassive(hitPassive.id, a, b)) {
+                            state.circuitVersion.value++
+                            callbacks.onCircuitChanged()
+                        }
+                    }
+                }
+            }
+
             // In wire mode a socket always wins. The old dispatch required
             // `hitWire == null`, so any wire passing near the target hole — a second
             // jumper onto a switch terminal, a hole beside an existing wire boot —
