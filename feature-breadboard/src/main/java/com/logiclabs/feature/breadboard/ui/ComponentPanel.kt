@@ -46,6 +46,11 @@ private fun fmt(value: Double?, unit: String) =
 @Composable
 internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, onDismiss: () -> Unit,
                             onPick: (ComponentChoice) -> Unit, renderVersion: Int) {
+    var showSpice by remember { mutableStateOf(false) }
+    if (showSpice) {
+        SpiceAnalysisDialog(circuit) { showSpice = false }
+        return
+    }
     var kind by remember { mutableStateOf("Resistor") }
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }
@@ -160,6 +165,7 @@ internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, o
                 }) { Text("Place component") }
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                 HorizontalDivider()
+                TextButton(onClick = { showSpice = true }) { Text("Run ngspice analysis") }
                 Text("Voltmeter (A − B)", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(meterA, { meterA = it }, label = { Text("Red probe socket (0–2047)") })
                 OutlinedTextField(meterB, { meterB = it }, label = { Text("Black probe socket (0–2047)") })

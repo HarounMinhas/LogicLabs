@@ -31,7 +31,12 @@ data class SimulationCapabilities(val analyses: Set<AnalysisKind>, val mixedSign
 enum class FailureKind { NOT_SUPPORTED, NOT_AVAILABLE, INVALID_INPUT, CONVERGENCE, LIMIT, CANCELLED, ENGINE_ERROR }
 data class SignalVector(val name: String, val real: DoubleArray, val imaginary: DoubleArray? = null)
 sealed interface SimulationResult {
-    data class Success(val vectors: List<SignalVector>, val diagnostics: List<String> = emptyList()) : SimulationResult
+    data class Success(
+        val vectors: List<SignalVector>,
+        val diagnostics: List<String> = emptyList(),
+        val nodeNames: Map<String, String> = emptyMap(),
+        val componentNames: Map<String, String> = emptyMap()
+    ) : SimulationResult
     data class Failure(val kind: FailureKind, val message: String) : SimulationResult
 }
 

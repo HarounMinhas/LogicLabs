@@ -1,0 +1,96 @@
+--- a/src/spicelib/analysis/cktsopt.c
++++ b/src/spicelib/analysis/cktsopt.c
+@@ -249,10 +249,6 @@
+         else {
+           fprintf(stderr, "WARNING - Rshunt option too small.  Ignored.\n");
+         }
+-        break;
+-#else
+-    case OPT_ENH_RSHUNT:
+-        fprintf(stderr, "WARNING - Option Rshunt available only with XSPICE enabled.\n");
+         break;
+ #endif
+ /* gtri - end - wbk - add new options */
+--- a/src/sharedspice.c
++++ b/src/sharedspice.c
+@@ -800,23 +800,21 @@
+ }
+ #endif
+ 
+-/* Set variable no_spinit, if reading 'spinit' is not wanted. */
++/* Remember init-file preferences before the simulator tables exist. */
++static bool caller_no_spinit = FALSE;
++static bool caller_no_spiceinit = FALSE;
++
+ IMPEXP
+-int
+-ngSpice_nospinit(void)
+-{
+-    bool t = TRUE;
+-    cp_vset("no_spinit", CP_BOOL, &t);
++int ngSpice_nospinit(void)
++{
++    caller_no_spinit = TRUE;
+     return 0;
+ }
+ 
+-/* Set variable no_spiceinit, if reading '.spiceinit' is not wanted. */
+ IMPEXP
+-int
+-ngSpice_nospiceinit(void)
+-{
+-    bool t = TRUE;
+-    cp_vset("no_spiceinit", CP_BOOL, &t);
++int ngSpice_nospiceinit(void)
++{
++    caller_no_spiceinit = TRUE;
+     return 0;
+ }
+ 
+@@ -910,7 +908,11 @@
+     main_id =  threadid_self();
+ #endif
+ 
+-    if (!cp_getvar("nosighandling", CP_BOOL, NULL, 0))
++    /* Embedded callers that disable startup files own process signal handlers.
++       signal() cannot restore the host's sigaction flags (e.g. JVM SA_SIGINFO). */
++    bool manage_signals = !caller_no_spinit && !caller_no_spiceinit &&
++        !cp_getvar("nosighandling", CP_BOOL, NULL, 0);
++    if (manage_signals)
+         old_sigsegv = signal(SIGSEGV, (SIGNAL_FUNCTION) sigsegvsh);
+ 
+     ft_rawfile = NULL;
+@@ -925,6 +927,11 @@
+ 
+     /*IFsimulator struct initilised*/
+     SIMinit(&nutmeginfo, &ft_sim);
++    bool no_init = TRUE;
++    if (caller_no_spinit)
++        cp_vset("no_spinit", CP_BOOL, &no_init);
++    if (caller_no_spiceinit)
++        cp_vset("no_spiceinit", CP_BOOL, &no_init);
+ 
+     /* program name*/
+     cp_program = ft_sim->simulator;
+@@ -956,7 +963,8 @@
+     /*Command prompt stuff */
+     ft_cpinit();
+ 
+-    /* Read the user config files */
++    /* Read the user config files only if the caller permits them. */
++    if (!caller_no_spiceinit) {
+ #ifdef HAVE_PWD_H
+     /* Try to source either .spiceinit or ~/.spiceinit. */
+     if (access(".spiceinit", 0) == 0) {
+@@ -1047,8 +1055,9 @@
+     }
+ 
+ #endif /* ~ HAVE_PWD_H */
+-
+-    if (!cp_getvar("nosighandling", CP_BOOL, NULL, 0))
++    }
++
++    if (manage_signals)
+         signal(SIGSEGV, old_sigsegv);
+ 
+     /* initialize display to 'no display at all'*/

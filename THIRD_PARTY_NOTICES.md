@@ -144,3 +144,19 @@ carry their own license metadata upstream:
 | org.slf4j:slf4j-api | MIT |
 | com.squareup.okio:okio | Apache-2.0 |
 | com.google.guava:listenablefuture | Apache-2.0 |
+
+## 4. Optional ngspice native engine
+
+- ngspice 47, official source archive: https://ngspice.sourceforge.io/download.html
+- Exact licensing and upstream authors: [COPYING](core-spice/third_party/ngspice-47-COPYING.txt) and
+  [AUTHORS](core-spice/third_party/ngspice-47-AUTHORS.txt). The release is primarily
+  Modified BSD and includes other notices (including LGPLv2-or-newer numparam).
+  LogicLabs retains the upstream terms and supplies the source acquisition recipe
+  and local patch. Excluded optional subsystems: XSPICE, OSDI, KLU, readline,
+  OpenMP and external FFTW. No proprietary manufacturer models are distributed.
+- Android NDK r27c libc++ shared runtime: LLVM Apache-2.0 with LLVM exceptions
+  and legacy notices where applicable. The build script copies the NDK
+  toolchain NOTICE and ngspice notices into the generated APK assets.
+- The combined app remains GPL-3.0-only. Before a production binary release,
+  verify complete corresponding-source availability and all native-object
+  licensing/redistribution requirements, including runtime notices.

@@ -81,3 +81,29 @@ migration and performance work remain outstanding. PR stays draft.
 - PASS: 118 host JVM tests (111 stabilization + 7 compiler/adapter tests).
 - NOT RUN: Android Gradle configuration/build; UI binding, native simulation and
   schematic/persistence migration remain unfinished at this checkpoint.
+
+## Phase 2 / 3 / 5 — native integration checkpoint
+
+- Added `:core-spice`, pinned ngspice 47 checksum and source patch, JNI and
+  serialized coroutine engine, optional Android ABI packaging, host-native tests.
+- PASS: host shared library build and JNI smoke suite (7 tests), including
+  divider, source current, RC/RL transients, AC complex cutoff, DC sweep and
+  sample-budget cleanup. Earlier unpatched startup generated an actual SIGSEGV;
+  patched code passes the independent startup probe and full smoke suite.
+- PASS: cross-compiled Android arm64-v8a and x86_64 ngspice/JNI libraries, correct
+  unversioned SONAME, linked dependencies and 16 KB ELF segment alignment.
+  Device execution and process-isolation validation NOT RUN.
+- Explicit analog-only SPICE UI path with ground selection, OP/transient/AC/DC
+  sweep, analysis-only AC excitation and actual result-vector preview. Legacy
+  interactive digital/mixed solver retained; no professional co-simulation claim.
+- Android SDK 34.0.0 build-tools additionally installed (AGP default).
+  Gradle proxy routing corrected; core-circuit, core-digital, core-bridge and
+  core-data Gradle tests reached a successful task status before a stale project
+  configuration (feature dependency added during build) failed feature compilation.
+  Full final Android build is being rerun; see final verification section.
+
+The next Gradle JNI run exposed a real JVM SIGSEGV after ngspice changed the
+process signal handler. Patched embedded initialization to leave host signal
+handlers alone; enforce all native calls on one dedicated OS thread. Both
+standalone and Gradle host JNI suites now PASS (7 tests, 0 skipped); rebuilt
+both Android ABI libraries after the patch. Full Android build continues.

@@ -24,3 +24,10 @@ The controller schedules on a worker dispatcher; it does not replace the legacy
 frame/tick path and does not silently switch a mixed circuit to an incomplete
 analog engine. It publishes result or distinct failure status and allows cancellation.
 The shared model is not yet a persisted project schema or schematic editor.
+
+`:core-spice` packages optional locally built JNI libraries and implements
+the serialized ngspice engine. The breadboard component panel exposes explicit
+OP/transient/AC/DC sweep analysis of passive-only projects; it does not replace
+legacy live instrument readings. AC stimulus is analysis-only. Results include
+actual adaptive time/frequency vectors, and a bounded preview (not a calibrated
+oscilloscope or Bode instrument). Native library absence is reported explicitly.

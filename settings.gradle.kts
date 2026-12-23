@@ -32,3 +32,4 @@ include(":app")
 
 include(":core-circuit")
 
+include(":core-spice")

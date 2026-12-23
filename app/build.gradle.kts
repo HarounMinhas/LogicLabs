@@ -51,6 +51,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-spice"))
     implementation(project(":core-digital"))
     implementation(project(":core-bridge"))
     implementation(project(":core-data"))

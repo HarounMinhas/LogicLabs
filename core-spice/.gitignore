@@ -1,0 +1,5 @@
+/src/main/jniLibs/
+/.native-build/
+/src/main/assets/logiclabs-native-licenses/
+/hs_err_pid*.log
+/core.*

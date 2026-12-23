@@ -1,0 +1,187 @@
+package com.logiclabs.feature.breadboard.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.logiclabs.core.bridge.circuit.Ad200CircuitAdapter
+import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import com.logiclabs.core.bridge.topology.AD200Topology
+import com.logiclabs.core.circuit.*
+import com.logiclabs.core.spice.NgSpiceEngine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.*
+
+@Composable
+internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val engine = remember { NgSpiceEngine() }
+    var ground by remember { mutableStateOf(AD200Topology.TERM_POWER_GND.toString()) }
+    var mode by remember { mutableStateOf(AnalysisKind.OPERATING_POINT) }
+    var first by remember { mutableStateOf("0.001") }
+    var last by remember { mutableStateOf("1") }
+    var step by remember { mutableStateOf("0.001") }
+    var sourceRef by remember { mutableStateOf("") }
+    var runJob by remember { mutableStateOf<Job?>(null) }
+    var running by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var vectors by remember { mutableStateOf<List<SignalVector>>(emptyList()) }
+    var diagnostics by remember { mutableStateOf<List<String>>(emptyList()) }
+    var nodeNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var resultMode by remember { mutableStateOf(AnalysisKind.OPERATING_POINT) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    val modes = listOf(AnalysisKind.OPERATING_POINT, AnalysisKind.TRANSIENT, AnalysisKind.AC, AnalysisKind.DC_SWEEP)
+    fun label(kind: AnalysisKind) = when (kind) {
+        AnalysisKind.OPERATING_POINT -> "Operating point"
+        AnalysisKind.TRANSIENT -> "Transient (initial conditions)"
+        AnalysisKind.AC -> "AC sweep (decade)"
+        AnalysisKind.DC_SWEEP -> "DC sweep"
+        else -> kind.name
+    }
+    fun close() { runJob?.cancel(); onDismiss() }
+    AlertDialog(
+        onDismissRequest = { close() },
+        title = { Text("SPICE analysis") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!engine.isAvailable) Text("ngspice unavailable. Build the native libraries for this device; the existing educational simulation remains available.", color = MaterialTheme.colorScheme.error)
+                Text("Analog-only AD-200 circuits. Select an explicit reference socket; digital chips and unsupported console signals are rejected.")
+                OutlinedTextField(ground, { ground = it }, label = { Text("Ground socket") }, singleLine = true, enabled = !running)
+                for (kind in modes) Row {
+                    RadioButton(mode == kind, onClick = {
+                        mode = kind
+                        when (kind) {
+                            AnalysisKind.TRANSIENT -> { step = "1m"; last = "1" }
+                            AnalysisKind.AC -> { first = "1"; last = "10k"; step = "20" }
+                            AnalysisKind.DC_SWEEP -> { first = "0"; last = "5"; step = "0.1" }
+                            else -> Unit
+                        }
+                    }, enabled = !running)
+                    Text(label(kind), modifier = Modifier.padding(top = 12.dp))
+                }
+                if (mode == AnalysisKind.TRANSIENT) {
+                    OutlinedTextField(last, { last = it }, label = { Text("Stop time (s)") }, enabled = !running)
+                    OutlinedTextField(step, { step = it }, label = { Text("Maximum timestep (s)") }, enabled = !running)
+                } else if (mode == AnalysisKind.AC || mode == AnalysisKind.DC_SWEEP) {
+                    OutlinedTextField(first, { first = it }, label = { Text(if (mode == AnalysisKind.AC) "Start (Hz)" else "Start (V)") }, enabled = !running)
+                    OutlinedTextField(last, { last = it }, label = { Text(if (mode == AnalysisKind.AC) "Stop (Hz)" else "Stop (V)") }, enabled = !running)
+                    OutlinedTextField(step, { step = it }, label = { Text(if (mode == AnalysisKind.AC) "Points per decade" else "Step (V)") }, enabled = !running)
+                    OutlinedTextField(sourceRef, { sourceRef = it }, label = { Text("Source ref (blank = first voltage source)") }, enabled = !running)
+                    if (mode == AnalysisKind.AC) Text("Selected voltage source receives an analysis-only 1 V AC stimulus; project data is unchanged.")
+                }
+                if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                diagnostics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (vectors.isNotEmpty()) {
+                    val curve = vectors.firstOrNull { it.name == selected } ?: vectors.first()
+                    val sockets = nodeNames.filterValues { "v($it)" == curve.name }.keys.take(8)
+                    Text("Results — ${label(resultMode)}")
+                    if (sockets.isNotEmpty()) Text("Nodes: ${sockets.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                    Box {
+                        TextButton(onClick = { menu = true }) { Text(curve.name) }
+                        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                            vectors.forEach { signal ->
+                                DropdownMenuItem(text = { Text(signal.name) }, onClick = { selected = signal.name; menu = false })
+                            }
+                        }
+                    }
+                    val v = curve.real.last()
+                    val im = curve.imaginary?.lastOrNull()
+                    Text(if (im == null) String.format(Locale.ROOT, "%d samples · last %.6g", curve.real.size, v)
+                         else String.format(Locale.ROOT, "%d samples · last magnitude %.6g · phase %.2f°",
+                             curve.real.size, hypot(v, im), atan2(im, v) * 180 / PI))
+                    val axis = vectors.firstOrNull { it.name in listOf("time", "frequency", "v-sweep", "i-sweep") }
+                    if (axis != null && curve.real.size > 1 && axis.name != curve.name) {
+                        val color = MaterialTheme.colorScheme.primary
+                        SignalPreview(axis.real, curve, resultMode == AnalysisKind.AC, color)
+                        Text(if (resultMode == AnalysisKind.AC) "Magnitude (linear), log-frequency axis" else "Signal against ${axis.name}",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = engine.isAvailable && !running, onClick = {
+                error = null; diagnostics = emptyList(); vectors = emptyList()
+                try {
+                    require(board.passives.size <= SpiceNetlistCompiler.MAX_COMPONENTS && board.wires.size <= 8192) { "Circuit exceeds analysis limits" }
+                    val projection = Ad200CircuitAdapter.project(board, ground.toInt())
+                    var circuit = projection.circuit
+                    val requestedMode = mode
+                    fun source(): ComponentInstance = requireNotNull(circuit.components.firstOrNull {
+                        it.typeId == "voltage" && (sourceRef.isBlank() || it.reference.equals(sourceRef.trim(), true))
+                    }) { "No matching voltage source" }
+                    val request = when (requestedMode) {
+                        AnalysisKind.OPERATING_POINT -> AnalysisRequest.OperatingPoint
+                        AnalysisKind.TRANSIENT -> AnalysisRequest.Transient(EngineeringUnits.parse(step), EngineeringUnits.parse(last), useInitialConditions = true)
+                        AnalysisKind.AC -> {
+                            val s = source()
+                            circuit = circuit.copy(components = circuit.components.map {
+                                if (it.id == s.id) it.copy(parameters = it.parameters + ("ac" to 1.0)) else it
+                            })
+                            AnalysisRequest.AcSweep(SweepScale.DECADE, step.toInt(), EngineeringUnits.parse(first), EngineeringUnits.parse(last))
+                        }
+                        AnalysisKind.DC_SWEEP -> AnalysisRequest.DcSweep(source().id, EngineeringUnits.parse(first), EngineeringUnits.parse(last), EngineeringUnits.parse(step))
+                        else -> throw IllegalArgumentException("Unsupported analysis")
+                    }
+                    running = true
+                    runJob = scope.launch {
+                        try {
+                            when (val result = engine.analyze(circuit, request)) {
+                                is SimulationResult.Success -> {
+                                    nodeNames = result.nodeNames
+                                    diagnostics = projection.diagnostics + result.diagnostics
+                                    vectors = result.vectors
+                                    selected = vectors.firstOrNull { it.name.startsWith("v(") }?.name
+                                    resultMode = requestedMode
+                                }
+                                is SimulationResult.Failure -> error = "${result.kind}: ${result.message}"
+                            }
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { error = e.message ?: "Analysis failed" }
+                        finally { running = false }
+                    }
+                } catch (e: Exception) { error = e.message ?: "Invalid input" }
+            }) { Text("Run") }
+        },
+        dismissButton = {
+            TextButton(onClick = { if (running) runJob?.cancel() else close() }) { Text(if (running) "Stop" else "Close") }
+        }
+    )
+}
+
+@Composable
+private fun SignalPreview(x: DoubleArray, signal: SignalVector, logX: Boolean, color: Color) {
+    // Limit draw work; result buffers are retained separately with their native sample times.
+    val points = remember(x, signal, logX) {
+        val n = minOf(x.size, signal.real.size)
+        val count = minOf(n, 600)
+        List(count) { i ->
+            val idx = if (count < 2) 0 else (i.toLong() * (n - 1) / (count - 1)).toInt()
+            val y = signal.imaginary?.let { hypot(signal.real[idx], it[idx]) } ?: signal.real[idx]
+            (if (logX) log10(x[idx]) else x[idx]) to y
+        }.filter { it.first.isFinite() && it.second.isFinite() }
+    }
+    Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+        if (points.size < 2) return@Canvas
+        val x0 = points.minOf { it.first }; val x1 = points.maxOf { it.first }
+        val y0 = points.minOf { it.second }; val y1 = points.maxOf { it.second }
+        val dx = (x1 - x0).takeIf { it > 0 } ?: 1.0
+        val dy = (y1 - y0).takeIf { it > 0 } ?: 1.0
+        fun point(p: Pair<Double, Double>) = Offset(
+            ((p.first - x0) / dx * size.width).toFloat(),
+            (size.height - (p.second - y0) / dy * size.height).toFloat()
+        )
+        for (i in 1 until points.size) drawLine(color, point(points[i-1]), point(points[i]), 2f)
+    }
+}
