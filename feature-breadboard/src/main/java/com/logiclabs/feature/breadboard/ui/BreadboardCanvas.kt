@@ -196,6 +196,7 @@ fun BreadboardCanvas(
                     }
 
                     WirePainter.draw(this, mapper, circuit, selectedWireId, viewport)
+                    com.logiclabs.feature.breadboard.canvas.PassivePainter.draw(this, mapper, circuit.passives)
                     drawDraftWire(mapper, state, guidePath, activeWireColor)
                 }
 
