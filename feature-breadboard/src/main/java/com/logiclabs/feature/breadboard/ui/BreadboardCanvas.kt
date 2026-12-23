@@ -77,6 +77,7 @@ fun BreadboardCanvas(
     onSocketSelected: ((Int) -> Unit)? = null,
     onCircuitChanged: (() -> Unit)? = null
 ) {
+    var showComponents by remember { mutableStateOf(false) }
     val density = LocalDensity.current.density
     val mapper = remember { BreadboardGeometryMapper() }
     val state = remember { BreadboardCanvasState() }
@@ -224,6 +225,15 @@ fun BreadboardCanvas(
                 visible = circuit.placedChips.isEmpty() && circuit.wires.isEmpty() &&
                     circuit.passives.isEmpty()
             )
+
+            androidx.compose.material3.TextButton(
+                onClick = { showComponents = true },
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd)
+            ) { androidx.compose.material3.Text("Components") }
+            if (showComponents) ComponentPanel(circuit, {
+                state.circuitVersion.value++
+                onChanged?.invoke()
+            }, { showComponents = false })
 
             BreadboardControls(
                 state = state,
