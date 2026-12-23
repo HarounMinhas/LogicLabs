@@ -11,7 +11,7 @@ import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.bridge.model.PassiveComponent
 
 @Composable
-internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, onDismiss: () -> Unit) {
+internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, onDismiss: () -> Unit, onPick: (String, String) -> Unit) {
     var kind by remember { mutableStateOf("Resistor") }
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }
@@ -49,6 +49,7 @@ internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, o
                         else -> "Voltage (V)"
                     })
                 }, singleLine = true)
+                TextButton(onClick = { onPick(kind, value) }) { Text("Place on board") }
                 Button(onClick = {
                     try {
                         val first = a.toInt()
