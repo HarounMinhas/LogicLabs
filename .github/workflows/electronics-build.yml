@@ -1,10 +1,7 @@
 name: Electronics simulator build
 
 on:
-  push:
-    branches: [feature/electronics-simulator]
-  pull_request:
-    branches: [main]
+  # Automatic triggers suspended while the Actions quota is exhausted.
   workflow_dispatch:
 
 permissions:
