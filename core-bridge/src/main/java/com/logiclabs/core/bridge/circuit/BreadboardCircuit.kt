@@ -385,8 +385,14 @@ class BreadboardCircuit {
     fun addLed(anode: Int, cathode: Int, forwardVoltage: Double = 2.0, dynamicResistanceOhms: Double = 20.0, id: String = UUID.randomUUID().toString()): PassiveComponent.Led =
         addPassive(PassiveComponent.Led(id, anode, cathode, forwardVoltage, dynamicResistanceOhms))
 
-    fun addBattery(positive: Int, negative: Int, voltage: Double = 5.0, id: String = UUID.randomUUID().toString()): PassiveComponent.Battery =
-        addPassive(PassiveComponent.Battery(id, positive, negative, voltage))
+    fun addBattery(positive: Int, negative: Int, voltage: Double = 5.0, id: String = UUID.randomUUID().toString(), internalResistanceOhms: Double = 0.0): PassiveComponent.Battery =
+        addPassive(PassiveComponent.Battery(id, positive, negative, voltage, internalResistanceOhms))
+
+    fun addDiode(a: Int, b: Int, forwardVoltage: Double = 0.7, dynamicResistanceOhms: Double = 2.0, id: String = UUID.randomUUID().toString()) =
+        addPassive(PassiveComponent.Diode(id, a, b, forwardVoltage, dynamicResistanceOhms))
+
+    fun addPotentiometer(a: Int, b: Int, wiper: Int, resistanceOhms: Long = 10000, position: Double = 0.5, id: String = UUID.randomUUID().toString()) =
+        addPassive(PassiveComponent.Potentiometer(id, a, b, wiper, resistanceOhms, position))
 
     fun addSwitch(socketA: Int, socketB: Int, closed: Boolean = false, id: String = UUID.randomUUID().toString()): PassiveComponent.Switch =
         addPassive(PassiveComponent.Switch(id, socketA, socketB, closed))
@@ -404,6 +410,8 @@ class BreadboardCircuit {
     private fun <T : PassiveComponent> addPassive(component: T): T {
         require(component.socketA in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
         require(component.socketB in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
+        if (component is PassiveComponent.Potentiometer)
+            require(component.wiperSocket in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
         require(component.socketA != component.socketB) { "Component terminals must occupy distinct sockets" }
         require(passives.none { it.id == component.id }) { "Duplicate passive component id" }
         passives.add(component)
@@ -416,6 +424,8 @@ class BreadboardCircuit {
         if (index < 0) return false
         require(component.socketA in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
         require(component.socketB in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
+        if (component is PassiveComponent.Potentiometer)
+            require(component.wiperSocket in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
         require(component.socketA != component.socketB)
         require(passives[index]::class == component::class)
         when (component) {
@@ -428,13 +438,19 @@ class BreadboardCircuit {
         return true
     }
 
-    fun movePassive(id: String, a: Int, b: Int): Boolean {
+    fun movePassive(id: String, a: Int, b: Int, wiper: Int? = null): Boolean {
         val p = passives.firstOrNull { it.id == id } ?: return false
         return updatePassive(when (p) {
             is PassiveComponent.Resistor -> p.copy(socketA = a, socketB = b)
             is PassiveComponent.Capacitor -> p.copy(socketA = a, socketB = b)
             is PassiveComponent.Led -> p.copy(socketA = a, socketB = b)
             is PassiveComponent.Battery -> p.copy(socketA = a, socketB = b)
+            is PassiveComponent.Diode -> p.copy(socketA = a, socketB = b)
+            is PassiveComponent.Potentiometer -> {
+                val w = wiper ?: p.wiperSocket
+                if (w == a || w == b || w !in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS) return false
+                p.copy(socketA = a, socketB = b, wiperSocket = w)
+            }
             is PassiveComponent.Switch -> p.copy(socketA = a, socketB = b)
         })
     }
@@ -454,6 +470,7 @@ class BreadboardCircuit {
         placedChips.clear()
         wires.clear()
         passives.clear()
+        dcResult = DcSolver.Result(emptyMap(), emptyMap())
         capacitorVoltages.clear()
         lastAnalogTickNanos = null
         stablePinLevelsLastStep.clear()
@@ -529,18 +546,41 @@ class BreadboardCircuit {
         lastAnalogTickNanos = now
         val capacitors = passives.filterIsInstance<PassiveComponent.Capacitor>()
         capacitorVoltages.keys.retainAll(capacitors.map { it.id }.toSet())
-        dcResult = DcSolver.solve(passives, dt, capacitorVoltages) { dsu.find(it) }
-        if (dcResult.error == null) {
-            for (p in capacitors) {
-                val a = dcResult.voltages[dsu.find(p.socketA)] ?: continue
-                val b = dcResult.voltages[dsu.find(p.socketB)] ?: continue
-                capacitorVoltages[p.id] = a - b
+        fun solveAnalog(driverLevels: Map<Int, ElectricalLevel> = emptyMap()) {
+            val drivers = driverLevels.mapNotNull { (socket, level) ->
+                if (level != ElectricalLevel.HIGH && level != ElectricalLevel.LOW) null
+                else if (socket == AD200Topology.TERM_POWER_GND) null
+                else DcSolver.Driver(socket, if (level == ElectricalLevel.HIGH) 5.0 else 0.0,
+                    if (socket == AD200Topology.TERM_POWER_VCC) 0.1 else 50.0)
+            }
+            dcResult = DcSolver.solve(passives, dt, capacitorVoltages,
+                referenceSocket = if (masterPower) AD200Topology.TERM_POWER_GND else null,
+                drivers = drivers) { dsu.find(it) }
+        }
+        fun commitCapacitors() {
+            if (dcResult.error == null) for (p in capacitors) {
+                val voltage = dcResult.voltageBetween(dsu.find(p.socketA), dsu.find(p.socketB)) ?: continue
+                capacitorVoltages[p.id] = voltage
+            }
+        }
+        fun applyAnalogInputs() {
+            val ground = dsu.find(AD200Topology.TERM_POWER_GND)
+            for (root in dcResult.voltages.keys) {
+                if (netLevels[root] != null && netLevels[root] != ElectricalLevel.HIGH_Z) continue
+                val voltage = dcResult.voltageBetween(root, ground) ?: continue
+                netLevels[root] = when {
+                    voltage in -0.5..0.8 -> ElectricalLevel.LOW
+                    voltage in 2.0..5.5 -> ElectricalLevel.HIGH
+                    else -> ElectricalLevel.HIGH_Z
+                }
             }
         }
         isOscillationClamped = false
         contentionDetected = false
 
         if (!masterPower || isReversePolarityBurned) {
+            solveAnalog()
+            commitCapacitors()
             netLevels.clear()
             ledValues.fill(false)
             ledPovDutyCycles.fill(0.0f)
@@ -592,6 +632,9 @@ class BreadboardCircuit {
             val root = dsu.find(sock)
             netLevels[root] = lvl
         }
+
+        solveAnalog(initDrivers)
+        applyAnalogInputs()
 
         // 2. Multi-pass relaxation loop
         while (stateChanged && pass < maxStabilizationPasses) {
@@ -647,6 +690,8 @@ class BreadboardCircuit {
             // Snapshot old net levels and re-resolve with new drivers
             val oldNetLevels = HashMap(netLevels)
             resolveNets(currentDrivers)
+            solveAnalog(currentDrivers)
+            applyAnalogInputs()
 
             // In PRACTICAL mode: check if any output pin of an IC encountered CONTENTION (short to opposing rail/driver)
             if (simulationMode == SimulationMode.PRACTICAL) {
@@ -683,6 +728,8 @@ class BreadboardCircuit {
         if (pass >= maxStabilizationPasses) {
             isOscillationClamped = true
         }
+
+        commitCapacitors()
 
         // Cache stable pin levels for subsequent step's edge detection
         for (chip in placedChips) {
@@ -722,11 +769,33 @@ class BreadboardCircuit {
         // 5. Sample Oscilloscope Probes
         probe1Socket?.let { sock ->
             val lvl = getSocketLevel(sock)
-            scopeCh1.sample(if (lvl == ElectricalLevel.HIGH) 5.0f else 0.0f)
+            scopeCh1.sample(voltageBetween(sock, AD200Topology.TERM_POWER_GND)?.toFloat() ?: if (lvl == ElectricalLevel.HIGH) 5.0f else 0.0f)
         }
         probe2Socket?.let { sock ->
             val lvl = getSocketLevel(sock)
-            scopeCh2.sample(if (lvl == ElectricalLevel.HIGH) 5.0f else 0.0f)
+            scopeCh2.sample(voltageBetween(sock, AD200Topology.TERM_POWER_GND)?.toFloat() ?: if (lvl == ElectricalLevel.HIGH) 5.0f else 0.0f)
+        }
+    }
+
+    /** Differential voltage; null for unknown, disconnected or unsolved nets. */
+    fun voltageBetween(a: Int, b: Int): Double? {
+        require(a in 0 until AD200Topology.TOTAL_NETLIST_NODES && b in 0 until AD200Topology.TOTAL_NETLIST_NODES)
+        val x = dsu.find(a)
+        val y = dsu.find(b)
+        if (x == y) return 0.0
+        return dcResult.voltageBetween(x, y)
+    }
+
+    /** Educational nominal limits, not component-specific damage prediction. */
+    fun overloadWarnings(): List<String> = passives.mapNotNull { p ->
+        val i = kotlin.math.abs(dcResult.currents[p.id] ?: return@mapNotNull null)
+        val v = voltageBetween(p.socketA, p.socketB)
+        when {
+            p is PassiveComponent.Led && i > 0.020 -> "LED ${p.id.take(8)}: current exceeds 20 mA"
+            p is PassiveComponent.Diode && i > 0.100 -> "Diode ${p.id.take(8)}: current exceeds 100 mA"
+            p is PassiveComponent.Resistor && v != null && i * kotlin.math.abs(v) > 0.25 -> "Resistor ${p.id.take(8)}: power exceeds 0.25 W"
+            p is PassiveComponent.Battery && i > 0.5 -> "Battery ${p.id.take(8)}: current exceeds 0.5 A"
+            else -> null
         }
     }
 

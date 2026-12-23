@@ -15,7 +15,7 @@ object PassivePainter {
         Color(0xFF9C27B0), Color.Gray, Color.White)
     private val gold = Color(0xFFC9A227)
 
-    fun draw(scope: DrawScope, mapper: BreadboardGeometryMapper, parts: List<PassiveComponent>) {
+    fun draw(scope: DrawScope, mapper: BreadboardGeometryMapper, parts: List<PassiveComponent>, currents: Map<String, Double> = emptyMap()) {
         with(scope) {
             for (part in parts) {
                 val a = mapper.getSocketPosition(part.socketA)
@@ -26,6 +26,8 @@ object PassivePainter {
                 val half = minOf(19f, length * 0.4f)
                 val angle = (atan2(b.y - a.y, b.x - a.x) * 180f / kotlin.math.PI).toFloat()
                 drawLine(Color(0xFFBFC4C8), a, b, 3f)
+                if (part is PassiveComponent.Potentiometer)
+                    drawLine(Color(0xFFBFC4C8), mapper.getSocketPosition(part.wiperSocket), center, 3f)
                 rotate(angle, center) {
                     fun body(color: Color) {
                         drawRoundRect(color, Offset(center.x - half, center.y - 7f),
@@ -52,8 +54,18 @@ object PassivePainter {
                         }
                         is PassiveComponent.Capacitor -> body(Color(0xFF2979A8))
                         is PassiveComponent.Led -> {
-                            body(Color(0xFF9B2430))
+                            body(if ((currents[part.id] ?: 0.0) > 0.001) Color(0xFFFF3B40) else Color(0xFF9B2430))
                             stripe(0.75f, Color.White)
+                        }
+                        is PassiveComponent.Diode -> {
+                            body(Color(0xFF263238))
+                            stripe(0.75f, Color.LightGray)
+                        }
+                        is PassiveComponent.Potentiometer -> {
+                            body(Color(0xFF287C85))
+                            drawCircle(Color.LightGray, 5f, center)
+                            val theta = (part.position * 1.5 + 0.75) * kotlin.math.PI
+                            drawLine(Color.Black, center, center + Offset(kotlin.math.cos(theta).toFloat() * 5f, kotlin.math.sin(theta).toFloat() * 5f), 2f)
                         }
                         is PassiveComponent.Battery -> {
                             body(Color(0xFF37474F))

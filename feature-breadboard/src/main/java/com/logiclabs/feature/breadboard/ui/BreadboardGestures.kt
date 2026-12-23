@@ -101,6 +101,7 @@ fun Modifier.breadboardGestures(
             hitPassive != null -> {
                 val originalA = mapper.getSocketPosition(hitPassive.socketA)
                 val originalB = mapper.getSocketPosition(hitPassive.socketB)
+                val originalWiper = (hitPassive as? com.logiclabs.core.bridge.model.PassiveComponent.Potentiometer)?.let { mapper.getSocketPosition(it.wiperSocket) }
                 var delta = Offset.Zero
                 var cancelled = false
                 while (true) {
@@ -117,8 +118,11 @@ fun Modifier.breadboardGestures(
                     hitTester.reset()
                     val b = hitTester.resolve(originalB + delta, density, state.scale.value)
                     hitTester.reset()
-                    if (a != null && b != null && a != b && a in 0 until 1896 && b in 0 until 1896) {
-                        if (circuit.movePassive(hitPassive.id, a, b)) {
+                    val w = originalWiper?.let { hitTester.resolve(it + delta, density, state.scale.value) }
+                    hitTester.reset()
+                    if (a != null && b != null && a != b && a in 0 until 1896 && b in 0 until 1896 &&
+                        (originalWiper == null || (w != null && w != a && w != b && w in 0 until 1896))) {
+                        if (circuit.movePassive(hitPassive.id, a, b, w)) {
                             state.circuitVersion.value++
                             callbacks.onCircuitChanged()
                         }

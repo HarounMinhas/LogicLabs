@@ -49,7 +49,10 @@ data class SerializedComponent(
     val integerValue: Long = 0,
     val voltage: Double = 0.0,
     val dynamicResistance: Double = 20.0,
-    val closed: Boolean = false
+    val closed: Boolean = false,
+    val internalResistance: Double = 0.0,
+    val wiperSocket: Int = -1,
+    val position: Double = 0.5
 )
 
 @Serializable
@@ -109,7 +112,9 @@ object ProjectPersistence {
                 is PassiveComponent.Resistor -> SerializedComponent(p.id, "resistor", p.socketA, p.socketB, integerValue = p.resistanceOhms)
                 is PassiveComponent.Capacitor -> SerializedComponent(p.id, "capacitor", p.socketA, p.socketB, integerValue = p.capacitancePicoFarads)
                 is PassiveComponent.Led -> SerializedComponent(p.id, "led", p.socketA, p.socketB, voltage = p.forwardVoltage, dynamicResistance = p.dynamicResistanceOhms)
-                is PassiveComponent.Battery -> SerializedComponent(p.id, "battery", p.socketA, p.socketB, voltage = p.voltage)
+                is PassiveComponent.Battery -> SerializedComponent(p.id, "battery", p.socketA, p.socketB, voltage = p.voltage, internalResistance = p.internalResistanceOhms)
+                is PassiveComponent.Diode -> SerializedComponent(p.id, "diode", p.socketA, p.socketB, voltage = p.forwardVoltage, dynamicResistance = p.dynamicResistanceOhms)
+                is PassiveComponent.Potentiometer -> SerializedComponent(p.id, "potentiometer", p.socketA, p.socketB, integerValue = p.resistanceOhms, wiperSocket = p.wiperSocket, position = p.position)
                 is PassiveComponent.Switch -> SerializedComponent(p.id, "switch", p.socketA, p.socketB, closed = p.closed)
             }
         }
@@ -135,7 +140,9 @@ object ProjectPersistence {
                 "resistor" -> circuit.addResistor(p.socketA, p.socketB, p.integerValue, p.id)
                 "capacitor" -> circuit.addCapacitor(p.socketA, p.socketB, p.integerValue, p.id)
                 "led" -> circuit.addLed(p.socketA, p.socketB, p.voltage, p.dynamicResistance, p.id)
-                "battery" -> circuit.addBattery(p.socketA, p.socketB, p.voltage, p.id)
+                "battery" -> circuit.addBattery(p.socketA, p.socketB, p.voltage, p.id, p.internalResistance)
+                "diode" -> circuit.addDiode(p.socketA, p.socketB, p.voltage, p.dynamicResistance, p.id)
+                "potentiometer" -> circuit.addPotentiometer(p.socketA, p.socketB, p.wiperSocket, p.integerValue, p.position, p.id)
                 "switch" -> circuit.addSwitch(p.socketA, p.socketB, p.closed, p.id)
                 else -> throw IllegalArgumentException("Unknown component kind: ${p.kind}")
             }

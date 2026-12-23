@@ -9,7 +9,9 @@ class ElectronicsShareTest {
             SerializedComponent("r", "resistor", 0, 1, integerValue = 330),
             SerializedComponent("c", "capacitor", 2, 3, integerValue = 100000),
             SerializedComponent("l", "led", 4, 5, voltage = 2.1, dynamicResistance = 15.0),
-            SerializedComponent("b", "battery", 6, 7, voltage = 9.0),
+            SerializedComponent("b", "battery", 6, 7, voltage = 9.0, internalResistance = 0.8),
+            SerializedComponent("d", "diode", 11, 12, voltage = 0.7, dynamicResistance = 2.0),
+            SerializedComponent("p", "potentiometer", 15, 20, integerValue = 10000, wiperSocket = 25, position = 0.25),
             SerializedComponent("s", "switch", 8, 9, closed = true)
         )
         val project = SerializedProject(chips = emptyList(), wires = emptyList(),
@@ -30,5 +32,42 @@ class ElectronicsShareTest {
         val project = SerializedProject(chips = emptyList(), wires = emptyList(), switches = List(8) { false },
             components = listOf(SerializedComponent("r", "resistor", 0, 1, integerValue = -1)))
         CircuitShareBytecode.encode(project)
+    }
+
+    @Test fun v2BatteryDefaultsToIdeal() {
+        val raw = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(raw).use {
+            it.write(CircuitShareBytecode.MAGIC_HEADER)
+            it.writeByte(2)
+            it.writeByte(0)
+            it.writeByte(3)
+            it.writeFloat(1f)
+            it.writeByte(0)
+            it.writeShort(0)
+            it.writeShort(1)
+            it.writeUTF("battery")
+            it.writeShort(0)
+            it.writeShort(5)
+            it.writeLong(0)
+            it.writeDouble(9.0)
+            it.writeDouble(20.0)
+            it.writeBoolean(false)
+        }
+        val packed = java.io.ByteArrayOutputStream()
+        java.util.zip.DeflaterOutputStream(packed).use { it.write(raw.toByteArray()) }
+        val code = CircuitShareBytecode.PREFIX + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(packed.toByteArray())
+        val battery = CircuitShareBytecode.decodeToProject(code).components.single()
+        assertEquals(0.0, battery.internalResistance, 0.0)
+    }
+
+    @Test fun liveCircuitPersistence() {
+        val circuit = com.logiclabs.core.bridge.circuit.BreadboardCircuit()
+        circuit.addBattery(0, 5, 9.0, internalResistanceOhms = 0.8)
+        circuit.addDiode(10, 15, 0.7, 2.0)
+        circuit.addPotentiometer(20, 25, 30, 10000, 0.25)
+        val project = ProjectPersistence.serialize(circuit)
+        val restored = com.logiclabs.core.bridge.circuit.BreadboardCircuit()
+        ProjectPersistence.deserialize(project, restored)
+        assertEquals(circuit.passives, restored.passives)
     }
 }

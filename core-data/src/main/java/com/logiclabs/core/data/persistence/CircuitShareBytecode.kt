@@ -52,7 +52,7 @@ data class BytecodeValidationResult(
 object CircuitShareBytecode {
 
     const val PREFIX: String = "LOGIC-"
-    const val VERSION: Byte = 0x02
+    const val VERSION: Byte = 0x03
     val MAGIC_HEADER: ByteArray = byteArrayOf(0x4C, 0x4C, 0x43, 0x42) // "LLCB"
 
     val CHIP_CATALOG_LOOKUP: List<String> = listOf(
@@ -243,6 +243,9 @@ object CircuitShareBytecode {
                 out.writeDouble(p.voltage)
                 out.writeDouble(p.dynamicResistance)
                 out.writeBoolean(p.closed)
+                out.writeDouble(p.internalResistance)
+                out.writeShort(p.wiperSocket)
+                out.writeDouble(p.position)
             }
         }
         out.flush()
@@ -295,7 +298,7 @@ object CircuitShareBytecode {
             while (!inflater.finished()) {
                 val count = inflater.inflate(buf)
                 if (count == 0) {
-                    if (inflater.needsInput() || inflater.needsDictionary()) break
+                    throw IllegalArgumentException("Incomplete Deflate stream")
                 }
                 require(decompBaos.size() + count <= 2_000_000) { "Share payload too large" }
                 decompBaos.write(buf, 0, count)
@@ -323,7 +326,7 @@ object CircuitShareBytecode {
 
         // 2. Version
         val version = inStream.readUnsignedByte()
-        if (version != 1 && version != VERSION.toInt()) {
+        if (version !in 1..VERSION.toInt()) {
             throw IllegalArgumentException("Unsupported bytecode version: $version (expected $VERSION)")
         }
 
@@ -414,7 +417,7 @@ object CircuitShareBytecode {
             )
         }
 
-        val components = if (version == 2) {
+        val components = if (version >= 2) {
             val count = inStream.readUnsignedShort()
             require(count <= 4096)
             List(count) {
@@ -422,7 +425,10 @@ object CircuitShareBytecode {
                     UUID.randomUUID().toString(), inStream.readUTF(),
                     inStream.readUnsignedShort(), inStream.readUnsignedShort(),
                     inStream.readLong(), inStream.readDouble(), inStream.readDouble(),
-                    inStream.readBoolean()
+                    inStream.readBoolean(),
+                    if (version >= 3) inStream.readDouble() else 0.0,
+                    if (version >= 3) inStream.readShort().toInt() else -1,
+                    if (version >= 3) inStream.readDouble() else 0.5
                 ).also { validateComponent(it) }
             }
         } else emptyList()
@@ -452,9 +458,13 @@ object CircuitShareBytecode {
         require(p.socketA != p.socketB)
         when (p.kind) {
             "resistor", "capacitor" -> require(p.integerValue > 0)
-            "battery" -> require(p.voltage.isFinite() && p.voltage > 0)
-            "led" -> require(p.voltage.isFinite() && p.voltage > 0 &&
+            "battery" -> require(p.voltage.isFinite() && p.voltage > 0 && p.internalResistance.isFinite() && p.internalResistance >= 0)
+            "led", "diode" -> require(p.voltage.isFinite() && p.voltage > 0 &&
                 p.dynamicResistance.isFinite() && p.dynamicResistance > 0)
+            "potentiometer" -> require(p.integerValue > 0 &&
+                p.position.isFinite() && p.position in 0.0..1.0 &&
+                p.wiperSocket in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS &&
+                p.wiperSocket != p.socketA && p.wiperSocket != p.socketB)
             "switch" -> Unit
             else -> throw IllegalArgumentException("Unknown component kind")
         }
