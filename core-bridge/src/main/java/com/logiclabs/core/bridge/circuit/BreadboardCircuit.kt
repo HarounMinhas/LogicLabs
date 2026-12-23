@@ -411,6 +411,39 @@ class BreadboardCircuit {
         return component
     }
 
+    fun updatePassive(component: PassiveComponent): Boolean {
+        val index = passives.indexOfFirst { it.id == component.id }
+        if (index < 0) return false
+        require(component.socketA in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
+        require(component.socketB in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
+        require(component.socketA != component.socketB)
+        require(passives[index]::class == component::class)
+        when (component) {
+            is PassiveComponent.Resistor -> require(component.resistanceOhms > 0)
+            is PassiveComponent.Capacitor -> require(component.capacitancePicoFarads > 0)
+            else -> Unit
+        }
+        passives[index] = component
+        step()
+        return true
+    }
+
+    fun movePassive(id: String, a: Int, b: Int): Boolean {
+        val p = passives.firstOrNull { it.id == id } ?: return false
+        return updatePassive(when (p) {
+            is PassiveComponent.Resistor -> p.copy(socketA = a, socketB = b)
+            is PassiveComponent.Capacitor -> p.copy(socketA = a, socketB = b)
+            is PassiveComponent.Led -> p.copy(socketA = a, socketB = b)
+            is PassiveComponent.Battery -> p.copy(socketA = a, socketB = b)
+            is PassiveComponent.Switch -> p.copy(socketA = a, socketB = b)
+        })
+    }
+
+    fun rotatePassive(id: String): Boolean {
+        val p = passives.firstOrNull { it.id == id } ?: return false
+        return movePassive(id, p.socketB, p.socketA)
+    }
+
     fun removePassive(id: String): Boolean {
         val removed = passives.removeAll { it.id == id }
         if (removed) rebuildNetlist()
