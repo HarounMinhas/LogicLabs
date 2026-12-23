@@ -382,6 +382,25 @@ class BreadboardCircuit {
         return addPassive(PassiveComponent.Capacitor(id, socketA, socketB, picoFarads))
     }
 
+    fun addLed(anode: Int, cathode: Int, forwardVoltage: Double = 2.0, dynamicResistanceOhms: Double = 20.0, id: String = UUID.randomUUID().toString()): PassiveComponent.Led =
+        addPassive(PassiveComponent.Led(id, anode, cathode, forwardVoltage, dynamicResistanceOhms))
+
+    fun addBattery(positive: Int, negative: Int, voltage: Double = 5.0, id: String = UUID.randomUUID().toString()): PassiveComponent.Battery =
+        addPassive(PassiveComponent.Battery(id, positive, negative, voltage))
+
+    fun addSwitch(socketA: Int, socketB: Int, closed: Boolean = false, id: String = UUID.randomUUID().toString()): PassiveComponent.Switch =
+        addPassive(PassiveComponent.Switch(id, socketA, socketB, closed))
+
+    fun setSwitchClosed(id: String, closed: Boolean): Boolean {
+        val index = passives.indexOfFirst { it.id == id && it is PassiveComponent.Switch }
+        if (index < 0) return false
+        val component = passives[index] as PassiveComponent.Switch
+        passives[index] = component.copy(closed = closed)
+        rebuildNetlist()
+        step()
+        return true
+    }
+
     private fun <T : PassiveComponent> addPassive(component: T): T {
         require(component.socketA in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
         require(component.socketB in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
@@ -455,7 +474,8 @@ class BreadboardCircuit {
 
         // 2. Merge low-value passive connections (< 100 ohms acts as jumper)
         for (p in passives) {
-            if (p is PassiveComponent.Resistor && p.resistanceOhms < 100L) {
+            if ((p is PassiveComponent.Resistor && p.resistanceOhms < 100L) ||
+                (p is PassiveComponent.Switch && p.closed)) {
                 dsu.union(p.socketA, p.socketB)
             }
         }
