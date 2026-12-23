@@ -472,17 +472,20 @@ class BreadboardCircuit {
             dsu.union(w.startSocket, w.endSocket)
         }
 
-        // 2. Merge low-value passive connections (< 100 ohms acts as jumper)
+        // 2. Merge closed ideal switches; resistors retain their resistance.
         for (p in passives) {
-            if ((p is PassiveComponent.Resistor && p.resistanceOhms < 100L) ||
-                (p is PassiveComponent.Switch && p.closed)) {
+            if (p is PassiveComponent.Switch && p.closed) {
                 dsu.union(p.socketA, p.socketB)
             }
         }
     }
 
+    var dcResult = DcSolver.Result(emptyMap(), emptyMap())
+        private set
+
     fun step() {
         rebuildNetlist()
+        dcResult = DcSolver.solve(passives) { dsu.find(it) }
         isOscillationClamped = false
         contentionDetected = false
 
