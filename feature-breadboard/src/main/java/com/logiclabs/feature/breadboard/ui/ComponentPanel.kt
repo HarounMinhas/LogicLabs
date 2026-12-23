@@ -17,8 +17,53 @@ internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, o
     var b by remember { mutableStateOf("") }
     var value by remember { mutableStateOf("1000") }
     var error by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<PassiveComponent?>(null) }
     var revision by remember { mutableStateOf(0) }
     val parts = remember(revision) { circuit.passives.toList() }
+    editing?.let { part ->
+        var x by remember(part) { mutableStateOf(part.socketA.toString()) }
+        var y by remember(part) { mutableStateOf(part.socketB.toString()) }
+        var v by remember(part) { mutableStateOf(when (part) {
+            is PassiveComponent.Resistor -> part.resistanceOhms.toString()
+            is PassiveComponent.Capacitor -> part.capacitancePicoFarads.toString()
+            is PassiveComponent.Led -> part.forwardVoltage.toString()
+            is PassiveComponent.Battery -> part.voltage.toString()
+            else -> ""
+        }) }
+        var editError by remember(part) { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit component") },
+            text = { Column {
+                OutlinedTextField(x, { x = it }, label = { Text("Socket A") })
+                OutlinedTextField(y, { y = it }, label = { Text("Socket B") })
+                if (part !is PassiveComponent.Switch) OutlinedTextField(v, { v = it }, label = {
+                    Text(when (part) {
+                        is PassiveComponent.Resistor -> "Resistance (ohms)"
+                        is PassiveComponent.Capacitor -> "Capacitance (pF)"
+                        else -> "Voltage (V)"
+                    })
+                })
+                if (editError.isNotEmpty()) Text(editError)
+            } },
+            confirmButton = { TextButton(onClick = {
+                try {
+                    val first = x.toInt()
+                    val second = y.toInt()
+                    val updated = when (part) {
+                        is PassiveComponent.Resistor -> part.copy(socketA = first, socketB = second, resistanceOhms = v.toLong())
+                        is PassiveComponent.Capacitor -> part.copy(socketA = first, socketB = second, capacitancePicoFarads = v.toLong())
+                        is PassiveComponent.Led -> part.copy(socketA = first, socketB = second, forwardVoltage = v.toDouble())
+                        is PassiveComponent.Battery -> part.copy(socketA = first, socketB = second, voltage = v.toDouble())
+                        is PassiveComponent.Switch -> part.copy(socketA = first, socketB = second)
+                    }
+                    check(circuit.updatePassive(updated))
+                    revision++
+                    onChanged()
+                    editing = null
+                } catch (e: Exception) { editError = e.message ?: "Invalid component" }
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Electronics components") },
@@ -73,6 +118,12 @@ internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, o
                 for (part in parts) {
                     Text("${part.javaClass.simpleName}: ${part.socketA} – ${part.socketB}")
                     Row {
+                        TextButton(onClick = { editing = part }) { Text("Edit") }
+                        TextButton(onClick = {
+                            circuit.rotatePassive(part.id)
+                            revision++
+                            onChanged()
+                        }) { Text("Rotate") }
                         if (part is PassiveComponent.Switch) TextButton(onClick = {
                             circuit.setSwitchClosed(part.id, !part.closed)
                             revision++
