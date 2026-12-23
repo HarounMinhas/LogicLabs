@@ -70,3 +70,14 @@ P0: independent circuit model, compiler, simulation contract and native
 ngspice. Professional analysis/UI, true mixed-signal co-simulation,
 local model import, instruments, schematic, general breadboards, undo/redo,
 migration and performance work remain outstanding. PR stays draft.
+
+## Phase 1 / 3 / 4 — independent foundation
+
+- `:core-circuit` added as a JVM Gradle module; reusable validated circuit model,
+  catalog, human SI parser, SPICE numeric formatting, engine interface/controller,
+  OP/transient/AC/DC sweep netlist compiler and output-vector mapping.
+- AD-200 adapter and net connectivity; digital circuits and unsupported console
+  signals rejected explicitly. Existing storage/UI continue to use legacy model.
+- PASS: 118 host JVM tests (111 stabilization + 7 compiler/adapter tests).
+- NOT RUN: Android Gradle configuration/build; UI binding, native simulation and
+  schematic/persistence migration remain unfinished at this checkpoint.
