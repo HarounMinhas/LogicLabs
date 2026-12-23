@@ -373,10 +373,29 @@ class BreadboardCircuit {
     }
 
     fun addResistor(socketA: Int, socketB: Int, ohms: Long = 1000L, id: String = UUID.randomUUID().toString()): PassiveComponent.Resistor {
-        val res = PassiveComponent.Resistor(id, socketA, socketB, ohms)
-        passives.add(res)
+        require(ohms > 0) { "Resistance must be positive" }
+        return addPassive(PassiveComponent.Resistor(id, socketA, socketB, ohms))
+    }
+
+    fun addCapacitor(socketA: Int, socketB: Int, picoFarads: Long = 100_000L, id: String = UUID.randomUUID().toString()): PassiveComponent.Capacitor {
+        require(picoFarads > 0) { "Capacitance must be positive" }
+        return addPassive(PassiveComponent.Capacitor(id, socketA, socketB, picoFarads))
+    }
+
+    private fun <T : PassiveComponent> addPassive(component: T): T {
+        require(component.socketA in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
+        require(component.socketB in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
+        require(component.socketA != component.socketB) { "Component terminals must occupy distinct sockets" }
+        require(passives.none { it.id == component.id }) { "Duplicate passive component id" }
+        passives.add(component)
         rebuildNetlist()
-        return res
+        return component
+    }
+
+    fun removePassive(id: String): Boolean {
+        val removed = passives.removeAll { it.id == id }
+        if (removed) rebuildNetlist()
+        return removed
     }
 
     fun clearAll() {
