@@ -98,4 +98,48 @@ class DcSolverTest {
         val result = DcSolver.solve(listOf(PassiveComponent.Battery("b", 1, 1, 5.0))) { it }
         assertNotNull(result.error)
     }
+    @Test fun editedCapacitorDoesNotReuseCharge() {
+        val circuit = com.logiclabs.core.bridge.circuit.BreadboardCircuit()
+        circuit.masterPower = false
+        circuit.addBattery(0, 10, 5.0)
+        circuit.addResistor(0, 5, 10000)
+        circuit.addCapacitor(5, 10, 100000000, "c")
+        repeat(100) { circuit.step(0.01) }
+        val charged = circuit.voltageBetween(5, 10)!!
+        assertEquals(5.0 * (1.0 - Math.pow(1.01, -100.0)), charged, 1e-6)
+        circuit.rotatePassive("c")
+        assertTrue(circuit.voltageBetween(5, 10)!! < 0.01)
+        circuit.step(1.0)
+        circuit.removePassive("c")
+        circuit.addCapacitor(5, 10, 100000000, "c")
+        circuit.step(0.001)
+        assertTrue(circuit.voltageBetween(5, 10)!! < 0.01)
+        circuit.resetAnalogState()
+        circuit.step(0.001)
+        assertEquals(5.0 / 1001.0, circuit.voltageBetween(5, 10)!!, 1e-8)
+    }
+
+    @Test fun closedSwitchConductsButResistorDoesNotShort() {
+        val circuit = com.logiclabs.core.bridge.circuit.BreadboardCircuit()
+        circuit.addResistor(0, 5, 1000)
+        assertFalse(circuit.dsu.areConnected(0, 5))
+        val s = circuit.addSwitch(5, 10)
+        assertFalse(circuit.dsu.areConnected(5, 10))
+        circuit.setSwitchClosed(s.id, true)
+        assertTrue(circuit.dsu.areConnected(5, 10))
+        circuit.setSwitchClosed(s.id, false)
+        assertFalse(circuit.dsu.areConnected(5, 10))
+    }
+
+    @Test fun invalidDriverAndDuplicateIdReturnError() {
+        val r = PassiveComponent.Resistor("r", 1, 0, 1000)
+        assertNotNull(DcSolver.solve(listOf(r), referenceSocket = 0,
+            drivers = listOf(DcSolver.Driver(1, 5.0, 0.0))) { it }.error)
+        assertNotNull(DcSolver.solve(listOf(r, r)) { it }.error)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun invalidCapacitorIsRejectedAtConstruction() {
+        PassiveComponent.Capacitor("c", 1, 0, 0)
+    }
 }

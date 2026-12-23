@@ -116,6 +116,7 @@ object CircuitShareBytecode {
      * Encodes a [SerializedProject] into a compact "LOGIC-..." share code.
      */
     fun encode(project: SerializedProject): String {
+        ProjectPersistence.validate(project)
         val wires = project.wires.map { w ->
             val color = try {
                 WireColor.valueOf(w.colorName)
@@ -157,6 +158,9 @@ object CircuitShareBytecode {
             throw IllegalArgumentException("Wire count exceeds maximum supported by bytecode protocol (65535)")
         }
 
+        require(clockFrequencyHz.isFinite() && clockFrequencyHz >= 0 && clockFrequencyHz.toFloat().isFinite()) {
+            "Invalid clock frequency"
+        }
         val baos = ByteArrayOutputStream()
         val out = DataOutputStream(baos)
 
@@ -275,10 +279,17 @@ object CircuitShareBytecode {
      * Decodes a "LOGIC-..." bytecode string into a [SerializedProject].
      * Throws [IllegalArgumentException] if the bytecode is invalid, corrupted, or incompatible.
      */
-    fun decodeToProject(code: String): SerializedProject {
+    fun decodeToProject(code: String): SerializedProject = try {
+        decodeBinary(code)
+    } catch (e: java.io.IOException) {
+        throw IllegalArgumentException("Invalid or truncated share data", e)
+    }
+
+    private fun decodeBinary(code: String): SerializedProject {
         if (!code.startsWith(PREFIX)) {
             throw IllegalArgumentException("Missing required '$PREFIX' prefix")
         }
+        require(code.length <= 2_700_000) { "Encoded share payload too large" }
         val payload = code.removePrefix(PREFIX).trim()
         if (payload.isEmpty()) {
             throw IllegalArgumentException("Share code payload is empty")
@@ -303,6 +314,7 @@ object CircuitShareBytecode {
                 require(decompBaos.size() + count <= 2_000_000) { "Share payload too large" }
                 decompBaos.write(buf, 0, count)
             }
+            require(inflater.remaining == 0) { "Unexpected trailing compressed bytes" }
         } catch (e: DataFormatException) {
             throw IllegalArgumentException("Decompression failed (corrupt Deflate stream): ${e.message}", e)
         } finally {
@@ -341,6 +353,7 @@ object CircuitShareBytecode {
 
         // 5. Clock frequency
         val clockFrequencyHz = inStream.readFloat().toDouble()
+        require(clockFrequencyHz.isFinite() && clockFrequencyHz >= 0.0) { "Invalid clock frequency" }
 
         // 6. Chip count N
         val chipCount = inStream.readUnsignedByte()
@@ -438,6 +451,7 @@ object CircuitShareBytecode {
         }
 
         return SerializedProject(
+            version = if (components.isEmpty()) 2 else 3,
             title = "Shared Circuit",
             chips = chips,
             wires = wires,
@@ -446,13 +460,11 @@ object CircuitShareBytecode {
             clockFrequencyHz = clockFrequencyHz,
             clockRunning = clockRunning,
             components = components
-        )
+        ).also { ProjectPersistence.validate(it) }
     }
 
-    /**
-     * Validates a candidate share code without throwing exceptions.
-     */
-    private fun validateComponent(p: SerializedComponent) {
+    /** Validate a component in either the JSON project or binary share format. */
+    internal fun validateComponent(p: SerializedComponent) {
         require(p.socketA in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
         require(p.socketB in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
         require(p.socketA != p.socketB)

@@ -109,6 +109,8 @@ class BreadboardCircuit {
             PlacedIC(id, partNumber, trench, startColumn, isRotated180),
             model
         )
+        // Validate the full package footprint before changing the board.
+        for (pin in 1..model.pinCount) placed.getPinSocket(pin)
         placedChips.add(placed)
         rebuildNetlist()
         return placed
@@ -254,6 +256,8 @@ class BreadboardCircuit {
     fun updateWireEndpoints(id: String, newStart: Int, newEnd: Int): Boolean {
         val idx = wires.indexOfFirst { it.id == id }
         if (idx != -1) {
+            require(newStart in 0 until AD200Topology.TOTAL_NETLIST_NODES &&
+                newEnd in 0 until AD200Topology.TOTAL_NETLIST_NODES)
             wires[idx] = wires[idx].copy(startSocket = newStart, endSocket = newEnd)
             rebuildNetlist()
             step()
@@ -350,6 +354,8 @@ class BreadboardCircuit {
     }
 
     fun addWire(startSocket: Int, endSocket: Int, color: WireColor = WireColor.RED, isManhattan: Boolean = false, id: String = UUID.randomUUID().toString()): JumperWire {
+        require(startSocket in 0 until AD200Topology.TOTAL_NETLIST_NODES &&
+            endSocket in 0 until AD200Topology.TOTAL_NETLIST_NODES)
         val sameSocketCount = wires.count {
             (it.startSocket == startSocket && it.endSocket == endSocket) ||
             (it.startSocket == endSocket && it.endSocket == startSocket) ||
@@ -401,7 +407,10 @@ class BreadboardCircuit {
         val index = passives.indexOfFirst { it.id == id && it is PassiveComponent.Switch }
         if (index < 0) return false
         val component = passives[index] as PassiveComponent.Switch
+        if (component.closed == closed) return true
         passives[index] = component.copy(closed = closed)
+        // Switching is a physical transient, not an editor topology reset.
+        netLevels.clear()
         rebuildNetlist()
         step()
         return true
@@ -433,6 +442,7 @@ class BreadboardCircuit {
             is PassiveComponent.Capacitor -> require(component.capacitancePicoFarads > 0)
             else -> Unit
         }
+        if (passives[index] == component) return true
         passives[index] = component
         step()
         return true
@@ -470,9 +480,9 @@ class BreadboardCircuit {
         placedChips.clear()
         wires.clear()
         passives.clear()
-        dcResult = DcSolver.Result(emptyMap(), emptyMap())
-        capacitorVoltages.clear()
-        lastAnalogTickNanos = null
+        resetAnalogState()
+        analogTopology = null
+        netLevels.clear()
         stablePinLevelsLastStep.clear()
         burnedChipIds.clear()
         chipExplosionTimestamps.clear()
@@ -503,7 +513,6 @@ class BreadboardCircuit {
         }
         copy.wires.addAll(this.wires)
         copy.passives.addAll(this.passives)
-        copy.capacitorVoltages.putAll(this.capacitorVoltages)
         for (i in 0 until 8) {
             copy.switches[i] = this.switches[i]
         }
@@ -513,11 +522,24 @@ class BreadboardCircuit {
         copy.clockRunning = this.clockRunning
         copy.clockState = this.clockState
         copy.rebuildNetlist()
+        copy.capacitorVoltages.putAll(this.capacitorVoltages)
         copy.step()
         return copy
     }
 
     fun rebuildNetlist() {
+        // Compare actual editor state, including edits through legacy public lists.
+        // Do not reset charge on ordinary simulation ticks or switch toggles.
+        val topology = if (passives.isEmpty()) null else AnalogTopology(
+            placedChips.map { it.placedIc },
+            wires.map { minOf(it.startSocket, it.endSocket) to maxOf(it.startSocket, it.endSocket) },
+            passives.map { if (it is PassiveComponent.Switch) it.copy(closed = false) else it }
+        )
+        if (topology != analogTopology) {
+            resetAnalogState()
+            netLevels.clear()
+            analogTopology = topology
+        }
         dsu.resetToBase()
 
         // 1. Merge jumper wires
@@ -533,17 +555,38 @@ class BreadboardCircuit {
         }
     }
 
+    private data class AnalogTopology(
+        val chips: List<PlacedIC>,
+        val wires: List<Pair<Int, Int>>,
+        val components: List<PassiveComponent>
+    )
+    private var analogTopology: AnalogTopology? = null
     private val capacitorVoltages = mutableMapOf<String, Double>()
     private var lastAnalogTickNanos: Long? = null
 
     var dcResult = DcSolver.Result(emptyMap(), emptyMap())
         private set
 
-    fun step() {
+    /** Reset educational transient history; the next step starts with uncharged capacitors. */
+    fun resetAnalogState() {
+        capacitorVoltages.clear()
+        lastAnalogTickNanos = null
+        dcResult = DcSolver.Result(emptyMap(), emptyMap())
+    }
+
+    fun step() = advance(null)
+
+    /** Explicit physical timestep for deterministic tests and offline analysis. */
+    fun step(dtSeconds: Double) {
+        require(dtSeconds.isFinite() && dtSeconds > 0.0)
+        advance(dtSeconds)
+    }
+
+    private fun advance(dtSeconds: Double?) {
         rebuildNetlist()
         val now = System.nanoTime()
-        val dt = lastAnalogTickNanos?.let { ((now - it) / 1e9).coerceIn(1e-6, 0.1) } ?: 0.001
-        lastAnalogTickNanos = now
+        val dt = dtSeconds ?: (lastAnalogTickNanos?.let { ((now - it) / 1e9).coerceIn(1e-6, 0.1) } ?: 0.001)
+        lastAnalogTickNanos = if (dtSeconds == null) now else null
         val capacitors = passives.filterIsInstance<PassiveComponent.Capacitor>()
         capacitorVoltages.keys.retainAll(capacitors.map { it.id }.toSet())
         fun solveAnalog(driverLevels: Map<Int, ElectricalLevel> = emptyMap()) {
@@ -725,11 +768,12 @@ class BreadboardCircuit {
             }
         }
 
-        if (pass >= maxStabilizationPasses) {
+        if (stateChanged && pass >= maxStabilizationPasses) {
             isOscillationClamped = true
+            // Do not advance capacitor history for a non-converged mixed step.
+        } else {
+            commitCapacitors()
         }
-
-        commitCapacitors()
 
         // Cache stable pin levels for subsequent step's edge detection
         for (chip in placedChips) {

@@ -1,5 +1,6 @@
 package com.logiclabs.feature.breadboard.ui
 
+import com.logiclabs.core.bridge.topology.AD200Topology
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
@@ -164,7 +165,7 @@ internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, o
                 OutlinedTextField(meterB, { meterB = it }, label = { Text("Black probe socket (0–2047)") })
                 val ma = meterA.toIntOrNull()
                 val mb = meterB.toIntOrNull()
-                val measurement = if (ma != null && mb != null && ma in 0..2047 && mb in 0..2047)
+                val measurement = if (ma != null && mb != null && ma in 0 until AD200Topology.TOTAL_NETLIST_NODES && mb in 0 until AD200Topology.TOTAL_NETLIST_NODES)
                     circuit.voltageBetween(ma, mb) else null
                 Text(fmt(measurement, "V"))
                 TextButton(onClick = { circuit.step(); revision++; onChanged() }) { Text("Refresh readings") }

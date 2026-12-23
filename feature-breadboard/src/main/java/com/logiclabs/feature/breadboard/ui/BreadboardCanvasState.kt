@@ -249,7 +249,7 @@ class BreadboardCanvasState {
     fun applyFit(mapper: BreadboardGeometryMapper, circuit: BreadboardCircuit? = null) {
         this.mapper = mapper
         val vp = viewportSize.value
-        val bounds = if (circuit != null && (circuit.placedChips.isNotEmpty() || circuit.wires.isNotEmpty())) {
+        val bounds = if (circuit != null && (circuit.placedChips.isNotEmpty() || circuit.wires.isNotEmpty() || circuit.passives.isNotEmpty())) {
             calculateCircuitBounds(mapper, circuit)
         } else {
             mapper.boardBounds()
@@ -325,6 +325,13 @@ class BreadboardCanvasState {
             includePoint(mapper.getSocketPosition(wire.endSocket))
         }
 
+        for (part in circuit.passives) {
+            includePoint(mapper.getSocketPosition(part.socketA))
+            includePoint(mapper.getSocketPosition(part.socketB))
+            if (part is com.logiclabs.core.bridge.model.PassiveComponent.Potentiometer) {
+                includePoint(mapper.getSocketPosition(part.wiperSocket))
+            }
+        }
         return if (minX < maxX && minY < maxY) {
             Rect(minX, minY, maxX, maxY)
         } else {

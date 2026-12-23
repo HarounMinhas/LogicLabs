@@ -1,5 +1,6 @@
 package com.logiclabs.feature.breadboard.ui
 
+import com.logiclabs.core.bridge.topology.AD200Topology
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -252,7 +253,7 @@ fun BreadboardCanvas(
                         hitTester.reset()
                         val socket = hitTester.resolve(state.toBoard(point), density, state.scale.value)
                         hitTester.reset()
-                        if (socket != null && socket in 0 until 1896) {
+                        if (socket != null && socket in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS) {
                             val first = firstSocket
                             val choice = placement ?: return@detectTapGestures
                             val second = secondSocket

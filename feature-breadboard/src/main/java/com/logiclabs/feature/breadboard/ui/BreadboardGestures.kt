@@ -1,5 +1,6 @@
 package com.logiclabs.feature.breadboard.ui
 
+import com.logiclabs.core.bridge.topology.AD200Topology
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -120,8 +121,8 @@ fun Modifier.breadboardGestures(
                     hitTester.reset()
                     val w = originalWiper?.let { hitTester.resolve(it + delta, density, state.scale.value) }
                     hitTester.reset()
-                    if (a != null && b != null && a != b && a in 0 until 1896 && b in 0 until 1896 &&
-                        (originalWiper == null || (w != null && w != a && w != b && w in 0 until 1896))) {
+                    if (a != null && b != null && a != b && a in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS && b in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS &&
+                        (originalWiper == null || (w != null && w != a && w != b && w in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS))) {
                         if (circuit.movePassive(hitPassive.id, a, b, w)) {
                             state.circuitVersion.value++
                             callbacks.onCircuitChanged()

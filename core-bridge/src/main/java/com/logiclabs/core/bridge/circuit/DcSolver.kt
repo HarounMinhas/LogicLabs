@@ -24,9 +24,17 @@ object DcSolver {
         referenceSocket: Int? = null, drivers: List<Driver> = emptyList(),
         net: (Int) -> Int): Result {
         require(dtSeconds == null || (dtSeconds.isFinite() && dtSeconds > 0))
+        if (parts.size > 4096 || drivers.size > 4096)
+            return Result(emptyMap(), emptyMap(), "DC circuit exceeds component limit")
+        if (parts.map { it.id }.toSet().size != parts.size ||
+            previousVoltages.values.any { !it.isFinite() } ||
+            drivers.any { !it.voltage.isFinite() || !it.resistance.isFinite() || it.resistance <= 0.0 })
+            return Result(emptyMap(), emptyMap(), "Invalid or duplicate DC inputs")
         fun capacitorG(p: PassiveComponent.Capacitor) = p.capacitancePicoFarads * 1e-12 / dtSeconds!!
         val active = parts.filter { it !is PassiveComponent.Switch && (it !is PassiveComponent.Capacitor || dtSeconds != null) }
         if (active.isEmpty()) return Result(emptyMap(), emptyMap())
+        if (active.filterIsInstance<PassiveComponent.Capacitor>().any { !capacitorG(it).isFinite() })
+            return Result(emptyMap(), emptyMap(), "Non-finite capacitor conductance")
         val junctions = active.mapNotNull {
             when (it) {
                 is PassiveComponent.Led -> Junction(it, it.forwardVoltage, it.dynamicResistanceOhms)
@@ -41,6 +49,8 @@ object DcSolver {
         val batteries = active.filterIsInstance<PassiveComponent.Battery>()
         val usedDrivers = drivers.filter { net(it.socket) in nodes }
         val reference = referenceSocket?.let(net)
+        if (usedDrivers.isNotEmpty() && reference == null)
+            return Result(emptyMap(), emptyMap(), "Analog drivers require an explicit reference")
         val ground = if (reference != null && (reference in nodes || usedDrivers.isNotEmpty())) reference
             else batteries.firstOrNull()?.let { net(it.socketB) } ?: nodes.first()
         nodes.add(ground)

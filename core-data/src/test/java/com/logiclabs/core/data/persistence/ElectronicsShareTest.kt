@@ -70,4 +70,32 @@ class ElectronicsShareTest {
         ProjectPersistence.deserialize(project, restored)
         assertEquals(circuit.passives, restored.passives)
     }
+    @Test fun malformedProjectDoesNotReplaceActiveBoard() {
+        val circuit = com.logiclabs.core.bridge.circuit.BreadboardCircuit()
+        circuit.addResistor(0, 5, 1000, "keep")
+        val malformed = SerializedProject(chips = emptyList(), wires = emptyList(), switches = emptyList(),
+            components = listOf(SerializedComponent("bad", "potentiometer", 0, 5, integerValue = 1000)))
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectPersistence.deserialize(malformed, circuit)
+        }
+        assertEquals("keep", circuit.passives.single().id)
+    }
+
+    @Test fun invalidClockAndOversizedShareAreRejected() {
+        val p = SerializedProject(chips = emptyList(), wires = emptyList(), switches = emptyList(),
+            clockFrequencyHz = Double.NaN)
+        assertThrows(IllegalArgumentException::class.java) { CircuitShareBytecode.encode(p) }
+        assertFalse(CircuitShareBytecode.validate(CircuitShareBytecode.PREFIX + "A".repeat(2700001)).isValid)
+    }
+
+    @Test fun jsonVersionAndSwitchDefaults() {
+        val circuit = com.logiclabs.core.bridge.circuit.BreadboardCircuit()
+        circuit.addResistor(0, 5)
+        assertEquals(3, ProjectPersistence.serialize(circuit).version)
+        circuit.switches.fill(true)
+        ProjectPersistence.deserialize(SerializedProject(version = 1, chips = emptyList(), wires = emptyList(),
+            switches = listOf(true)), circuit)
+        assertTrue(circuit.switches[0])
+        assertFalse(circuit.switches[1])
+    }
 }

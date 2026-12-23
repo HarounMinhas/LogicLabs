@@ -40,14 +40,18 @@ sealed class PassiveComponent(
         override val socketA: Int,
         override val socketB: Int,
         val resistanceOhms: Long = 1000L
-    ) : PassiveComponent(id, socketA, socketB)
+    ) : PassiveComponent(id, socketA, socketB) {
+        init { require(resistanceOhms > 0) }
+    }
 
     data class Capacitor(
         override val id: String,
         override val socketA: Int,
         override val socketB: Int,
         val capacitancePicoFarads: Long = 100_000L // 100nF
-    ) : PassiveComponent(id, socketA, socketB)
+    ) : PassiveComponent(id, socketA, socketB) {
+        init { require(capacitancePicoFarads > 0) }
+    }
 
     /** socketA is the anode; socketB is the cathode. */
     data class Led(

@@ -1,0 +1,72 @@
+# Development status — 2026-12-24
+
+Branch: `feature/electronics-simulator`, PR #1 (draft). Audited original HEAD
+`745ccf8220c07d4eae3b88ba5007bfc68568bfda`, 25 commits ahead of main
+`78b6bca1512002d58c6d95278a18617ddbb05c30`. Existing modules: app, core-digital,
+core-bridge, core-data, core-designsystem, core-testing, feature-breadboard,
+feature-instruments and feature-tools. All 14 changed paths were retrieved and
+reviewed, including the solver, component model, gestures, painter and codecs.
+
+## Phase 0 — baseline stabilization
+
+- Existing educational R/C/LED/diode/battery/switch/potentiometer and 74xx engine
+  retained. The resistor is never unioned in DSU; closed ideal switches are.
+- Explicit deterministic timestep overload for the educational engine. Editor
+  topology/value changes invalidate analog results and reset capacitor history;
+  intentional switch operation preserves capacitor charge. Failed relaxation
+  does not commit charge. The legacy wall-clock loop is still approximate.
+- Invalid component/driver inputs rejected; explicit reference for analog
+  drivers; limits on DC component count. The dense educational matrix and
+  piecewise-linear diode remain approximations.
+- JSON preflight before replacing active board: versions 1–3, full DIP
+  footprint, finite clock, socket bounds, duplicate IDs and component validity.
+  New electronics JSON and LLCB use version 3; v1/v2 remain readable. Encoded
+  and inflated share sizes are bounded; corrupt trailing data is rejected.
+- Canvas fit includes all passive pins, including wiper; socket ranges use
+  topology constants. UI and gestures still require Android/manual validation.
+- License: upstream LICENSE GPLv3; README identifies the combined app as
+  GPL-3.0-only due to the hneemann/Digital derivative. Notices are retained.
+
+### Verification
+
+| Check | Status | Evidence |
+|---|---|---|
+| Original JVM regression suite | PASS | 104 JUnit tests, actual Kotlin 2.0.21 + JDK 17 build |
+| Stabilized JVM suite | PASS | 111 JUnit tests; digital, bridge, persistence/share |
+| Android Gradle project configuration | FAIL | AGP 8.5.2 resolution; Java network to proxy unreachable |
+| Android compilation/unit tests/lint/emulator | NOT RUN | Gradle configuration blocked |
+| Debug APK | NOT BUILT | Same blocker |
+| Native engine | NOT IMPLEMENTED | Phase 2 follows |
+
+JVM test scope: all core-digital Java/Kotlin production/test sources, all
+core-bridge sources/tests, ProjectPersistence and CircuitShareBytecode and
+their persistence tests. Other Android-dependent core-data tests and Compose
+tests are excluded. The initial standalone compiler attempt included unrelated
+Android-dependent tests and failed to resolve their omitted dependencies;
+the corrected scope compiled and passed.
+
+### Environment
+
+Git, Python 3, GCC/G++, Make, JDK 17.0.21.1+2, Kotlin compiler 2.0.21,
+Gradle 8.14, Android SDK 35 (platform r02/build-tools 35.0.0), NDK r27c
+(27.2.12479018), CMake 3.22.1, Ninja (bundled with CMake), and platform-tools
+ADB obtained locally. No emulator/device was configured. sdkmanager manifest
+download failed; official SDK archives were installed after checking manifest
+SHA-1 values. Git clone failed TLS; exact original commit archive downloaded
+from GitHub codeload. GitHub connector used for actual commits. No paid service.
+
+### CI quota
+
+Commit `8076f988efc9fcd8553e0829ee8c30c18d64bb89` changed the only branch
+workflow to `workflow_dispatch` only. Main has no workflow files.
+Both push and pull_request run queries for that commit returned zero runs.
+Do not dispatch CI while the quota is exhausted. After quota restoration,
+restore the `push` branch filter and `pull_request` main filter under `on:`
+in .github/workflows/electronics-build.yml and omit [skip ci] on future commits.
+
+## Next phases
+
+P0: independent circuit model, compiler, simulation contract and native
+ngspice. Professional analysis/UI, true mixed-signal co-simulation,
+local model import, instruments, schematic, general breadboards, undo/redo,
+migration and performance work remain outstanding. PR stays draft.

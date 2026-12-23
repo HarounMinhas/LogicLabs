@@ -16,3 +16,11 @@ bash gradlew :core-bridge:testDebugUnitTest :core-data:testDebugUnitTest :featur
 ```
 
 Manual checks: place an LED and 1 kΩ resistor in series with a 5 V battery, reverse the LED, adjust a potentiometer supplying a resistor load, then connect a divider to console GND/VCC and check logic and analog readings. Save, reopen and share the circuits. Test drag and rotate on each component, including the third potentiometer terminal.
+
+## Stabilization
+Circuit edits reset educational capacitor history (switch toggling does not).
+For deterministic testing use `BreadboardCircuit.step(dtSeconds)`; the existing
+interactive tick is not a professional transient analysis. The active board is
+validated before deserialization clears it. JSON v3 identifies electronics
+projects, and JSON v1/v2 and LLCB v1/v2/v3 are accepted.
+Automatic CI is paused; see [development status](development-status.md).

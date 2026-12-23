@@ -1,6 +1,8 @@
 package com.logiclabs.core.data.persistence
 
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import com.logiclabs.core.bridge.catalog.TTLChipCatalog
+import com.logiclabs.core.bridge.topology.AD200Topology
 import com.logiclabs.core.bridge.model.WireColor
 import com.logiclabs.core.bridge.model.PassiveComponent
 import kotlinx.serialization.Serializable
@@ -84,6 +86,7 @@ object ProjectPersistence {
         activeLabId: String? = null
     ): SerializedProject = SerializedProject(
         title = title,
+        version = if (circuit.passives.isEmpty()) 2 else 3,
         chips = circuit.placedChips.map {
             SerializedChip(
                 id = it.placedIc.id,
@@ -120,7 +123,32 @@ object ProjectPersistence {
         }
     )
 
+    /** Validate before clearing the active board; malformed imports must not destroy work. */
+    fun validate(project: SerializedProject) {
+        require(project.version in 1..3) { "Unsupported project version: ${project.version}" }
+        require(project.chips.size <= 255 && project.wires.size <= 65535 && project.components.size <= 4096) {
+            "Project exceeds board limits"
+        }
+        require(project.clockFrequencyHz.isFinite() && project.clockFrequencyHz >= 0.0 &&
+            project.clockFrequencyHz.toFloat().isFinite()) { "Invalid clock frequency" }
+        require(project.switches.size <= 8) { "Too many console switches" }
+        require(project.chips.map { it.id }.toSet().size == project.chips.size &&
+            project.wires.map { it.id }.toSet().size == project.wires.size &&
+            project.components.map { it.id }.toSet().size == project.components.size) { "Duplicate instance ID" }
+        for (c in project.chips) {
+            val model = requireNotNull(TTLChipCatalog.create(c.partNumber)) { "Unknown IC: ${c.partNumber}" }
+            require(c.startColumn in 0 until AD200Topology.COLUMNS_PER_BLOCK) { "Invalid IC start column" }
+            for (pin in 1..model.pinCount) AD200Topology.icPinSocket(c.trench, c.startColumn, pin, model.pinCount, c.isRotated180)
+        }
+        for (w in project.wires) require(
+            w.startSocket in 0 until AD200Topology.TOTAL_NETLIST_NODES &&
+            w.endSocket in 0 until AD200Topology.TOTAL_NETLIST_NODES
+        ) { "Invalid wire socket" }
+        for (p in project.components) CircuitShareBytecode.validateComponent(p)
+    }
+
     fun deserialize(project: SerializedProject, circuit: BreadboardCircuit) {
+        validate(project)
         circuit.clearAll()
         for (c in project.chips) {
             circuit.addChip(c.partNumber, c.trench, c.startColumn, c.isRotated180, c.id)
@@ -147,6 +175,7 @@ object ProjectPersistence {
                 else -> throw IllegalArgumentException("Unknown component kind: ${p.kind}")
             }
         }
+        circuit.switches.fill(false)
         for (i in project.switches.indices) {
             if (i in circuit.switches.indices) {
                 circuit.switches[i] = project.switches[i]
