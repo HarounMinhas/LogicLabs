@@ -22,12 +22,12 @@
         <item name="postSplashScreenTheme">@style/LogicLabs.Theme</item>
     </style>
 
-    <style name="LogicLabs.Theme" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="LogicLabs.Theme.Base" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/canvas_base</item>
         <item name="android:colorBackground">@color/canvas_base</item>
         <item name="android:statusBarColor">@color/transparent</item>
         <item name="android:navigationBarColor">@color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
     </style>
+    <style name="LogicLabs.Theme" parent="@style/LogicLabs.Theme.Base" />
 </resources>

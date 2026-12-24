@@ -818,7 +818,7 @@ fun LogicLabsMainScreen(
                 )
             )
         }
-    ) { _ ->
+    ) { scaffoldPadding ->
         // Landscape side notches (and portrait corner cutouts): the bench stays
         // edge-to-edge, but no pane is ever laid out under the camera cutout. This
         // consumes the horizontal cutout for everything below, so the command bar's
@@ -828,6 +828,7 @@ fun LogicLabsMainScreen(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(scaffoldPadding)
                     .windowInsetsPadding(cutoutHorizontal)
                     .background(CanvasBackground)
             ) {
@@ -856,6 +857,7 @@ fun LogicLabsMainScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(scaffoldPadding)
                     .windowInsetsPadding(cutoutHorizontal)
                     .background(CanvasBackground)
             ) {
