@@ -90,6 +90,7 @@ import com.logiclabs.app.ui.sheets.BadgesSheet
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.data.persistence.ChipSpot
 import com.logiclabs.core.data.persistence.ProjectSummary
+import com.logiclabs.core.data.persistence.ProjectFileIO
 import com.logiclabs.core.data.persistence.WireSpot
 import com.logiclabs.core.data.progress.BadgeCatalog
 import com.logiclabs.core.data.progress.BenchStats
@@ -118,6 +119,8 @@ import com.logiclabs.feature.tools.courseware.ExperimentCatalog
 import com.logiclabs.feature.tools.courseware.LabCurriculum
 import com.logiclabs.feature.tools.courseware.LabExperiment
 import com.logiclabs.feature.tools.feedback.Haptics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -187,11 +190,16 @@ fun HomeScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val text = runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-                if (text != null && container.projects.import(text) != null) {
-                    Haptics.success(view)
+                try {
+                    val text = withContext(Dispatchers.IO) {
+                        requireNotNull(context.contentResolver.openInputStream(uri)) { "Cannot read project" }
+                            .use { ProjectFileIO.read(it) }
+                    }
+                    if (container.projects.import(text) != null) Haptics.success(view)
+                    else Toast.makeText(context, "Invalid or unsupported project", Toast.LENGTH_SHORT).show()
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "Project import failed", Toast.LENGTH_SHORT).show()
                 }
             }
         }
