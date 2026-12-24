@@ -46,6 +46,9 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
     var resultMode by remember { mutableStateOf(AnalysisKind.OPERATING_POINT) }
     var selected by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    var showPhase by remember { mutableStateOf(false) }
     val modes = listOf(AnalysisKind.OPERATING_POINT, AnalysisKind.TRANSIENT, AnalysisKind.AC, AnalysisKind.DC_SWEEP)
     fun label(kind: AnalysisKind) = when (kind) {
         AnalysisKind.OPERATING_POINT -> "Operating point"
@@ -67,8 +70,26 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
             is SimulationResult.Failure -> error = "${result.kind}: ${result.message}"
         }
     }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null && !running && vectors.isNotEmpty()) {
+            val snapshot = vectors
+            exporting = true
+            exportMessage = null
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        requireNotNull(resolver.openOutputStream(uri, "wt")) { "Cannot write selected file" }
+                            .bufferedWriter(Charsets.UTF_8).use { ResultCsv.write(snapshot, it) }
+                    }
+                    exportMessage = "CSV exported."
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { exportMessage = e.message ?: "CSV export failed" }
+                finally { exporting = false }
+            }
+        }
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && !running && engine.isAvailable) {
+        if (uri != null && !running && !exporting && engine.isAvailable) {
             error = null; diagnostics = emptyList(); vectors = emptyList(); running = true
             runJob = scope.launch {
                 try {
@@ -90,7 +111,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!engine.isAvailable) Text("ngspice unavailable. Build the native libraries for this device; the existing educational simulation remains available.", color = MaterialTheme.colorScheme.error)
-                OutlinedButton(enabled = engine.isAvailable && !running, onClick = {
+                OutlinedButton(enabled = engine.isAvailable && !running && !exporting, onClick = {
                     importLauncher.launch(arrayOf("*/*"))
                 }) { Text("Import and analyze local netlist") }
                 Text("Restricted SPICE: R/C/L, DC/AC V/I, E/G, one analysis. No external models or includes.",
@@ -119,13 +140,17 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
                     OutlinedTextField(sourceRef, { sourceRef = it }, label = { Text("Source ref (blank = first voltage source)") }, enabled = !running)
                     if (mode == AnalysisKind.AC) Text("Selected voltage source receives an analysis-only 1 V AC stimulus; project data is unchanged.")
                 }
-                if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (running || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                exportMessage?.let { Text(it) }
                 diagnostics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (vectors.isNotEmpty()) {
                     val curve = vectors.firstOrNull { it.name == selected } ?: vectors.first()
                     val sockets = nodeNames.filterValues { "v($it)" == curve.name }.keys.take(8)
                     Text("Results — ${label(resultMode)}")
+                    OutlinedButton(enabled = !exporting && !running, onClick = {
+                        exportLauncher.launch("logiclabs-results.csv")
+                    }) { Text("Export CSV") }
                     if (sockets.isNotEmpty()) Text("Nodes: ${sockets.joinToString()}", style = MaterialTheme.typography.bodySmall)
                     Box {
                         TextButton(onClick = { menu = true }) { Text(curve.name) }
@@ -143,15 +168,37 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
                     val axis = vectors.firstOrNull { it.name in listOf("time", "frequency", "v-sweep", "i-sweep") }
                     if (axis != null && curve.real.size > 1 && axis.name != curve.name) {
                         val color = MaterialTheme.colorScheme.primary
-                        SignalPreview(axis.real, curve, resultMode == AnalysisKind.AC, color)
-                        Text(if (resultMode == AnalysisKind.AC) "Magnitude (linear), log-frequency axis" else "Signal against ${axis.name}",
+                        val ac = resultMode == AnalysisKind.AC && curve.imaginary != null
+                        if (ac) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !showPhase, onClick = { showPhase = false }, label = { Text("Magnitude dB") })
+                            FilterChip(selected = showPhase, onClick = { showPhase = true }, label = { Text("Phase °") })
+                        }
+                        SignalPreview(axis.real, curve, ac, showPhase && ac, color)
+                        Text(if (ac) {
+                            if (showPhase) "Phase (degrees), log-frequency axis"
+                            else "Magnitude (dB relative to one unit; gain for unit stimulus), log-frequency axis"
+                        } else "Signal against ${axis.name}", style = MaterialTheme.typography.bodySmall)
+                        Text(String.format(Locale.ROOT, "Axis range: %.5g to %.5g", axis.real.first(), axis.real.last()),
                             style = MaterialTheme.typography.bodySmall)
+                        if (resultMode == AnalysisKind.TRANSIENT && curve.imaginary == null) {
+                            val metrics by produceState<TimeSignalMetrics?>(null, axis, curve) {
+                                value = null
+                                value = withContext(Dispatchers.Default) {
+                                    runCatching { SignalAnalysis.timeMetrics(axis.real, curve.real) }.getOrNull()
+                                }
+                            }
+                            metrics?.let { m ->
+                                Text(String.format(Locale.ROOT, "Min %.5g · Max %.5g · Peak-to-peak %.5g · Mean %.5g · RMS %.5g",
+                                    m.minimum, m.maximum, m.peakToPeak, m.average, m.rms),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = engine.isAvailable && !running, onClick = {
+            TextButton(enabled = engine.isAvailable && !running && !exporting, onClick = {
                 error = null; diagnostics = emptyList(); vectors = emptyList()
                 try {
                     require(board.passives.size <= SpiceNetlistCompiler.MAX_COMPONENTS && board.wires.size <= 8192) { "Circuit exceeds analysis limits" }
@@ -192,27 +239,37 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
 }
 
 @Composable
-private fun SignalPreview(x: DoubleArray, signal: SignalVector, logX: Boolean, color: Color) {
+private fun SignalPreview(x: DoubleArray, signal: SignalVector, logX: Boolean, phase: Boolean, color: Color) {
     // Limit draw work; result buffers are retained separately with their native sample times.
-    val points = remember(x, signal, logX) {
+    val points = remember(x, signal, logX, phase) {
         val n = minOf(x.size, signal.real.size)
         val count = minOf(n, 600)
         List(count) { i ->
             val idx = if (count < 2) 0 else (i.toLong() * (n - 1) / (count - 1)).toInt()
-            val y = signal.imaginary?.let { hypot(signal.real[idx], it[idx]) } ?: signal.real[idx]
-            (if (logX) log10(x[idx]) else x[idx]) to y
-        }.filter { it.first.isFinite() && it.second.isFinite() }
+            val y = if (logX && signal.imaginary != null) {
+                val imaginary = requireNotNull(signal.imaginary)[idx]
+                if (phase) SignalAnalysis.phaseDegrees(signal.real[idx], imaginary)
+                else SignalAnalysis.magnitudeDb(signal.real[idx], imaginary)
+            } else signal.real[idx]
+            val abscissa = if (logX) log10(x[idx]) else x[idx]
+            if (y != null && y.isFinite() && abscissa.isFinite()) abscissa to y else null
+        }
     }
     Canvas(Modifier.fillMaxWidth().height(150.dp)) {
-        if (points.size < 2) return@Canvas
-        val x0 = points.minOf { it.first }; val x1 = points.maxOf { it.first }
-        val y0 = points.minOf { it.second }; val y1 = points.maxOf { it.second }
+        val valid = points.filterNotNull()
+        if (valid.size < 2) return@Canvas
+        val x0 = valid.minOf { it.first }; val x1 = valid.maxOf { it.first }
+        val y0 = valid.minOf { it.second }; val y1 = valid.maxOf { it.second }
         val dx = (x1 - x0).takeIf { it > 0 } ?: 1.0
         val dy = (y1 - y0).takeIf { it > 0 } ?: 1.0
         fun point(p: Pair<Double, Double>) = Offset(
             ((p.first - x0) / dx * size.width).toFloat(),
             (size.height - (p.second - y0) / dy * size.height).toFloat()
         )
-        for (i in 1 until points.size) drawLine(color, point(points[i-1]), point(points[i]), 2f)
+        for (i in 1 until points.size) {
+            val a = points[i-1]; val b = points[i]
+            if (a != null && b != null && (!phase || abs(a.second - b.second) <= 180))
+                drawLine(color, point(a), point(b), 2f)
+        }
     }
 }

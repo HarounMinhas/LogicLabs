@@ -106,4 +106,9 @@ class NgSpiceEngineTest {
         val name = r.componentNames.getValue("v")
         assertEquals(-.05 * (1 - kotlin.math.exp(-1.0)), r.signal("i($name)").real.last(), 0.0002)
     }
+    @Test fun importedDividerReachesNativeThroughCanonicalCompiler() = runBlocking {
+        val imported = RestrictedSpiceImport.parse("Divider\nV1 in 0 10\nR1 in out 1k\nR2 out 0 1k\n.op\n.end")
+        val res = result(imported.circuit, imported.analysis)
+        assertEquals(5.0, res.signal("v(${res.nodeNames.getValue("out")})").real.single(), 1e-8)
+    }
 }
