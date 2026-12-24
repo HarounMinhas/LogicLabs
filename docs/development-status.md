@@ -107,3 +107,16 @@ process signal handler. Patched embedded initialization to leave host signal
 handlers alone; enforce all native calls on one dedicated OS thread. Both
 standalone and Gradle host JNI suites now PASS (7 tests, 0 skipped); rebuilt
 both Android ABI libraries after the patch. Full Android build continues.
+
+## Phase 8 — restricted import and full build checkpoint
+
+- Added bounded, strict R/C/L, independent DC/AC V/I, E/G netlist parsing and
+  canonical recompilation, one supported analysis, Android SAF document picker
+  and independent result preview. Rejects any unknown directive, external
+  model, include, raw expression or executable control block. No model library
+  or schematic import. Four example netlists added.
+- PASS: `gradle :core-circuit:test :core-digital:test testDebugUnitTest :app:assembleDebug`.
+  330 tests in the Gradle XML results, zero failed/errors/skipped (including
+  5 restricted-import tests and all 7 host JNI tests). Debug APK built.
+- Prior complete APK: v2 signature and 16 KB zipalign check passed, arm64-v8a
+  and x86_64 libraries and license assets present. Device/emulator NOT RUN.

@@ -31,3 +31,7 @@ OP/transient/AC/DC sweep analysis of passive-only projects; it does not replace
 legacy live instrument readings. AC stimulus is analysis-only. Results include
 actual adaptive time/frequency vectors, and a bounded preview (not a calibrated
 oscilloscope or Bode instrument). Native library absence is reported explicitly.
+
+The restricted netlist importer converts bounded local R/C/L/V/I/E/G text into
+the same typed model before compilation; input text never reaches the native
+API. Import through SAF is an independent analysis, not a persisted project.

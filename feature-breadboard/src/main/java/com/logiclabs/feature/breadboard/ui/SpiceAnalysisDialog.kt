@@ -1,5 +1,7 @@
 package com.logiclabs.feature.breadboard.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -8,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.logiclabs.core.bridge.circuit.Ad200CircuitAdapter
@@ -17,6 +20,8 @@ import com.logiclabs.core.circuit.*
 import com.logiclabs.core.spice.NgSpiceEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.*
@@ -24,6 +29,7 @@ import kotlin.math.*
 @Composable
 internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val resolver = LocalContext.current.contentResolver
     val engine = remember { NgSpiceEngine() }
     var ground by remember { mutableStateOf(AD200Topology.TERM_POWER_GND.toString()) }
     var mode by remember { mutableStateOf(AnalysisKind.OPERATING_POINT) }
@@ -49,12 +55,46 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
         else -> kind.name
     }
     fun close() { runJob?.cancel(); onDismiss() }
+    fun acceptResult(result: SimulationResult, kind: AnalysisKind, messages: List<String> = emptyList()) {
+        when (result) {
+            is SimulationResult.Success -> {
+                nodeNames = result.nodeNames
+                diagnostics = messages + result.diagnostics
+                vectors = result.vectors
+                selected = vectors.firstOrNull { it.name.startsWith("v(") }?.name
+                resultMode = kind
+            }
+            is SimulationResult.Failure -> error = "${result.kind}: ${result.message}"
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !running && engine.isAvailable) {
+            error = null; diagnostics = emptyList(); vectors = emptyList(); running = true
+            runJob = scope.launch {
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        requireNotNull(resolver.openInputStream(uri)) { "Cannot read selected file" }
+                            .use { RestrictedSpiceImport.read(it) }
+                    }
+                    acceptResult(engine.analyze(imported.circuit, imported.analysis), imported.analysis.kind,
+                        listOf("Imported netlist only; the breadboard project is unchanged."))
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { error = e.message ?: "Import failed" }
+                finally { running = false }
+            }
+        }
+    }
     AlertDialog(
         onDismissRequest = { close() },
         title = { Text("SPICE analysis") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!engine.isAvailable) Text("ngspice unavailable. Build the native libraries for this device; the existing educational simulation remains available.", color = MaterialTheme.colorScheme.error)
+                OutlinedButton(enabled = engine.isAvailable && !running, onClick = {
+                    importLauncher.launch(arrayOf("*/*"))
+                }) { Text("Import and analyze local netlist") }
+                Text("Restricted SPICE: R/C/L, DC/AC V/I, E/G, one analysis. No external models or includes.",
+                    style = MaterialTheme.typography.bodySmall)
                 Text("Analog-only AD-200 circuits. Select an explicit reference socket; digital chips and unsupported console signals are rejected.")
                 OutlinedTextField(ground, { ground = it }, label = { Text("Ground socket") }, singleLine = true, enabled = !running)
                 for (kind in modes) Row {
@@ -137,16 +177,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
                     running = true
                     runJob = scope.launch {
                         try {
-                            when (val result = engine.analyze(circuit, request)) {
-                                is SimulationResult.Success -> {
-                                    nodeNames = result.nodeNames
-                                    diagnostics = projection.diagnostics + result.diagnostics
-                                    vectors = result.vectors
-                                    selected = vectors.firstOrNull { it.name.startsWith("v(") }?.name
-                                    resultMode = requestedMode
-                                }
-                                is SimulationResult.Failure -> error = "${result.kind}: ${result.message}"
-                            }
+                            acceptResult(engine.analyze(circuit, request), requestedMode, projection.diagnostics)
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { error = e.message ?: "Analysis failed" }
                         finally { running = false }
