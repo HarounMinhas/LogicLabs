@@ -211,3 +211,10 @@ circuit for project storage and live educational instrumentation.
 
 Added mixed-signal and accuracy scope documentation. The current checked-in
 ngspice COPYING and AUTHORS match the verified upstream archive byte-for-byte.
+
+PASS: all eight example SPICE files loaded through RestrictedSpiceImport
+and the real host ngspice JNI, including four added files for RC discharge,
+RLC resonance, current sweep and controlled voltage. The probe checked the
+divider, RC charge/discharge, current sweep and controlled-source endpoint
+voltages against analytical references. Other example response shape
+checks are covered separately by native unit tests; Android import NOT RUN.
