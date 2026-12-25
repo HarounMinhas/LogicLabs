@@ -38,6 +38,8 @@ API. Import through SAF is an independent analysis, not a persisted project.
 
 The controller now explicitly invalidates prior results after waiting for
 cancellation cleanup and rejects overlapping work while an engine is stopping.
-It remains a core API; the existing analysis dialog still schedules its own
-job. Adaptive trace power metrics are shared pure functions (signed average
+The app dependency container supplies a SimulationEngine interface to the
+breadboard feature; the dialog delegates execution to SimulationController
+and awaits cancellation cleanup before allowing another run. The breadboard
+feature no longer depends on the specific native implementation. Adaptive trace power metrics are shared pure functions (signed average
 power, energy and apparent power), not yet connected to a physical meter UI.

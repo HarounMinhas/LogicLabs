@@ -1,6 +1,8 @@
 package com.logiclabs.app.di
 
 import android.content.Context
+import com.logiclabs.core.circuit.SimulationEngine
+import com.logiclabs.core.spice.NgSpiceEngine
 import com.logiclabs.core.data.persistence.ProjectsRepository
 import com.logiclabs.core.data.progress.ProgressRepository
 import com.logiclabs.core.data.session.SessionRepository
@@ -17,5 +19,6 @@ class AppContainer(context: Context) {
     val settings: SettingsRepository = SettingsRepository(context)
     val session: SessionRepository = SessionRepository(context)
     val progress: ProgressRepository = ProgressRepository(context)
+    val spiceEngine: SimulationEngine by lazy { NgSpiceEngine() }
     val projects: ProjectsRepository = ProjectsRepository(context)
 }

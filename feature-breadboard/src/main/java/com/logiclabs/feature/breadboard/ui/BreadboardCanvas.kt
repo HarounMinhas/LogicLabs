@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import com.logiclabs.core.circuit.SimulationEngine
 import com.logiclabs.core.bridge.model.WireColor
 import com.logiclabs.core.designsystem.theme.AccentCyan
 import com.logiclabs.core.designsystem.theme.WireSpecular
@@ -78,7 +79,8 @@ fun BreadboardCanvas(
     onDeleteEquipment: (() -> Unit)? = null,
     onToggleWireMode: (() -> Unit)? = null,
     onSocketSelected: ((Int) -> Unit)? = null,
-    onCircuitChanged: (() -> Unit)? = null
+    onCircuitChanged: (() -> Unit)? = null,
+    simulationEngine: SimulationEngine? = null
 ) {
     var showComponents by remember { mutableStateOf(false) }
     var placement by remember { mutableStateOf<ComponentChoice?>(null) }
@@ -246,7 +248,7 @@ fun BreadboardCanvas(
                 secondSocket = null
                 placementError = ""
                 showComponents = false
-            }, renderVersion)
+            }, renderVersion, simulationEngine)
             if (placement != null) {
                 Box(Modifier.fillMaxSize().pointerInput(placement) {
                     detectTapGestures { point ->

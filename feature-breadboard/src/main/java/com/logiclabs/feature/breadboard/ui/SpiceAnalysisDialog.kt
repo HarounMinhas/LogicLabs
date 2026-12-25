@@ -17,9 +17,10 @@ import com.logiclabs.core.bridge.circuit.Ad200CircuitAdapter
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.bridge.topology.AD200Topology
 import com.logiclabs.core.circuit.*
-import com.logiclabs.core.spice.NgSpiceEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -27,15 +28,18 @@ import java.util.Locale
 import kotlin.math.*
 
 @Composable
-internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit) {
+internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
-    val engine = remember { NgSpiceEngine() }
+    val controller = remember(scope, engine) { SimulationController(scope, listOf(engine)) }
     var ground by remember { mutableStateOf(AD200Topology.TERM_POWER_GND.toString()) }
     var mode by remember { mutableStateOf(AnalysisKind.OPERATING_POINT) }
     var first by remember { mutableStateOf("0.001") }
     var last by remember { mutableStateOf("1") }
     var step by remember { mutableStateOf("0.001") }
+    var maxStep by remember { mutableStateOf("0.001") }
+    var useInitialConditions by remember { mutableStateOf(true) }
+    var acScale by remember { mutableStateOf(SweepScale.DECADE) }
     var sourceRef by remember { mutableStateOf("") }
     var runJob by remember { mutableStateOf<Job?>(null) }
     var running by remember { mutableStateOf(false) }
@@ -50,14 +54,35 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var showPhase by remember { mutableStateOf(false) }
     val modes = listOf(AnalysisKind.OPERATING_POINT, AnalysisKind.TRANSIENT, AnalysisKind.AC, AnalysisKind.DC_SWEEP)
+        .filter { it in engine.capabilities.analyses }
+    suspend fun analyze(circuit: CircuitModel, request: AnalysisRequest): SimulationResult {
+        val started = controller.start(circuit, request)
+        if (!started) return (controller.status.value as? SimulationStatus.Finished)?.result
+            ?: SimulationResult.Failure(FailureKind.NOT_AVAILABLE, "Analysis controller unavailable")
+        return try {
+            (controller.status.first { it is SimulationStatus.Finished } as SimulationStatus.Finished).result
+        } finally {
+            // The controller job belongs to the composition scope, not this request job.
+            // Wait for cleanup even when the request was cancelled by Stop or dismissal.
+            withContext(NonCancellable) { controller.invalidate() }
+        }
+    }
     fun label(kind: AnalysisKind) = when (kind) {
         AnalysisKind.OPERATING_POINT -> "Operating point"
-        AnalysisKind.TRANSIENT -> "Transient (initial conditions)"
-        AnalysisKind.AC -> "AC sweep (decade)"
+        AnalysisKind.TRANSIENT -> "Transient"
+        AnalysisKind.AC -> "AC sweep"
         AnalysisKind.DC_SWEEP -> "DC sweep"
         else -> kind.name
     }
     fun close() { runJob?.cancel(); onDismiss() }
+    fun clearResults() {
+        error = null
+        vectors = emptyList()
+        diagnostics = emptyList()
+        selected = null
+        nodeNames = emptyMap()
+        exportMessage = null
+    }
     fun acceptResult(result: SimulationResult, kind: AnalysisKind, messages: List<String> = emptyList()) {
         when (result) {
             is SimulationResult.Success -> {
@@ -97,9 +122,12 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
                         requireNotNull(resolver.openInputStream(uri)) { "Cannot read selected file" }
                             .use { RestrictedSpiceImport.read(it) }
                     }
-                    acceptResult(engine.analyze(imported.circuit, imported.analysis), imported.analysis.kind,
+                    acceptResult(analyze(imported.circuit, imported.analysis), imported.analysis.kind,
                         listOf("Imported netlist only; the breadboard project is unchanged."))
-                } catch (e: CancellationException) { throw e }
+                } catch (e: CancellationException) {
+                    error = if (engine.isAvailable) "Import or analysis cancelled" else "Native session requires process restart"
+                    throw e
+                }
                 catch (e: Exception) { error = e.message ?: "Import failed" }
                 finally { running = false }
             }
@@ -117,12 +145,13 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
                 Text("Restricted SPICE: R/C/L, DC/AC V/I, E/G, one analysis. No external models or includes.",
                     style = MaterialTheme.typography.bodySmall)
                 Text("Analog-only AD-200 circuits. Select an explicit reference socket; digital chips and unsupported console signals are rejected.")
-                OutlinedTextField(ground, { ground = it }, label = { Text("Ground socket") }, singleLine = true, enabled = !running)
+                OutlinedTextField(ground, { ground = it; clearResults() }, label = { Text("Ground socket") }, singleLine = true, enabled = !running)
                 for (kind in modes) Row {
                     RadioButton(mode == kind, onClick = {
                         mode = kind
+                        clearResults()
                         when (kind) {
-                            AnalysisKind.TRANSIENT -> { step = "1m"; last = "1" }
+                            AnalysisKind.TRANSIENT -> { step = "1m"; maxStep = "1m"; last = "1" }
                             AnalysisKind.AC -> { first = "1"; last = "10k"; step = "20" }
                             AnalysisKind.DC_SWEEP -> { first = "0"; last = "5"; step = "0.1" }
                             else -> Unit
@@ -131,13 +160,31 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
                     Text(label(kind), modifier = Modifier.padding(top = 12.dp))
                 }
                 if (mode == AnalysisKind.TRANSIENT) {
-                    OutlinedTextField(last, { last = it }, label = { Text("Stop time (s)") }, enabled = !running)
-                    OutlinedTextField(step, { step = it }, label = { Text("Maximum timestep (s)") }, enabled = !running)
+                    OutlinedTextField(last, { last = it; clearResults() }, label = { Text("Stop time (s)") }, enabled = !running)
+                    OutlinedTextField(step, { step = it; clearResults() }, label = { Text("Requested output step (s)") }, enabled = !running)
+                    OutlinedTextField(maxStep, { maxStep = it; clearResults() }, label = { Text("Maximum internal step (s)") }, enabled = !running)
+                    Row {
+                        Checkbox(checked = useInitialConditions, onCheckedChange = { useInitialConditions = it; clearResults() }, enabled = !running)
+                        Text("Use component initial conditions (skip DC bias)", modifier = Modifier.padding(top = 12.dp))
+                    }
+                    Text("Actual solver samples may be adaptive.", style = MaterialTheme.typography.bodySmall)
                 } else if (mode == AnalysisKind.AC || mode == AnalysisKind.DC_SWEEP) {
-                    OutlinedTextField(first, { first = it }, label = { Text(if (mode == AnalysisKind.AC) "Start (Hz)" else "Start (V)") }, enabled = !running)
-                    OutlinedTextField(last, { last = it }, label = { Text(if (mode == AnalysisKind.AC) "Stop (Hz)" else "Stop (V)") }, enabled = !running)
-                    OutlinedTextField(step, { step = it }, label = { Text(if (mode == AnalysisKind.AC) "Points per decade" else "Step (V)") }, enabled = !running)
-                    OutlinedTextField(sourceRef, { sourceRef = it }, label = { Text("Source ref (blank = first voltage source)") }, enabled = !running)
+                    if (mode == AnalysisKind.AC) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (scale in SweepScale.entries) {
+                            FilterChip(selected = acScale == scale, onClick = { acScale = scale; clearResults() },
+                                enabled = !running, label = { Text(scale.name.lowercase().replaceFirstChar { it.uppercase() }) })
+                        }
+                    }
+                    OutlinedTextField(first, { first = it; clearResults() }, label = { Text(if (mode == AnalysisKind.AC) "Start (Hz)" else "Start (V)") }, enabled = !running)
+                    OutlinedTextField(last, { last = it; clearResults() }, label = { Text(if (mode == AnalysisKind.AC) "Stop (Hz)" else "Stop (V)") }, enabled = !running)
+                    OutlinedTextField(step, { step = it; clearResults() }, label = { Text(
+                        if (mode != AnalysisKind.AC) "Step (V)" else when (acScale) {
+                            SweepScale.LINEAR -> "Total points"
+                            SweepScale.DECADE -> "Points per decade"
+                            SweepScale.OCTAVE -> "Points per octave"
+                        }
+                    ) }, enabled = !running)
+                    OutlinedTextField(sourceRef, { sourceRef = it; clearResults() }, label = { Text("Source ref (blank = first voltage source)") }, enabled = !running)
                     if (mode == AnalysisKind.AC) Text("Selected voltage source receives an analysis-only 1 V AC stimulus; project data is unchanged.")
                 }
                 if (running || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -198,7 +245,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
             }
         },
         confirmButton = {
-            TextButton(enabled = engine.isAvailable && !running && !exporting, onClick = {
+            TextButton(enabled = engine.isAvailable && mode in modes && !running && !exporting, onClick = {
                 error = null; diagnostics = emptyList(); vectors = emptyList()
                 try {
                     require(board.passives.size <= SpiceNetlistCompiler.MAX_COMPONENTS && board.wires.size <= 8192) { "Circuit exceeds analysis limits" }
@@ -210,13 +257,14 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
                     }) { "No matching voltage source" }
                     val request = when (requestedMode) {
                         AnalysisKind.OPERATING_POINT -> AnalysisRequest.OperatingPoint
-                        AnalysisKind.TRANSIENT -> AnalysisRequest.Transient(EngineeringUnits.parse(step), EngineeringUnits.parse(last), useInitialConditions = true)
+                        AnalysisKind.TRANSIENT -> AnalysisRequest.Transient(EngineeringUnits.parse(step), EngineeringUnits.parse(last),
+                            EngineeringUnits.parse(maxStep), useInitialConditions)
                         AnalysisKind.AC -> {
                             val s = source()
                             circuit = circuit.copy(components = circuit.components.map {
                                 if (it.id == s.id) it.copy(parameters = it.parameters + ("ac" to 1.0)) else it
                             })
-                            AnalysisRequest.AcSweep(SweepScale.DECADE, step.toInt(), EngineeringUnits.parse(first), EngineeringUnits.parse(last))
+                            AnalysisRequest.AcSweep(acScale, step.toInt(), EngineeringUnits.parse(first), EngineeringUnits.parse(last))
                         }
                         AnalysisKind.DC_SWEEP -> AnalysisRequest.DcSweep(source().id, EngineeringUnits.parse(first), EngineeringUnits.parse(last), EngineeringUnits.parse(step))
                         else -> throw IllegalArgumentException("Unsupported analysis")
@@ -224,8 +272,11 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, onDismiss: () -> Unit
                     running = true
                     runJob = scope.launch {
                         try {
-                            acceptResult(engine.analyze(circuit, request), requestedMode, projection.diagnostics)
-                        } catch (e: CancellationException) { throw e }
+                            acceptResult(analyze(circuit, request), requestedMode, projection.diagnostics)
+                        } catch (e: CancellationException) {
+                            error = if (engine.isAvailable) "Analysis cancelled" else "Native session requires process restart"
+                            throw e
+                        }
                         catch (e: Exception) { error = e.message ?: "Analysis failed" }
                         finally { running = false }
                     }

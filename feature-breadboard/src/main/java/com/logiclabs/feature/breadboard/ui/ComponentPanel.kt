@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import com.logiclabs.core.circuit.SimulationEngine
 import com.logiclabs.core.bridge.model.PassiveComponent
 import java.util.Locale
 
@@ -45,10 +46,10 @@ private fun fmt(value: Double?, unit: String) =
 
 @Composable
 internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, onDismiss: () -> Unit,
-                            onPick: (ComponentChoice) -> Unit, renderVersion: Int) {
+                            onPick: (ComponentChoice) -> Unit, renderVersion: Int, simulationEngine: SimulationEngine?) {
     var showSpice by remember { mutableStateOf(false) }
-    if (showSpice) {
-        SpiceAnalysisDialog(circuit) { showSpice = false }
+    if (showSpice && simulationEngine != null) {
+        SpiceAnalysisDialog(circuit, simulationEngine) { showSpice = false }
         return
     }
     var kind by remember { mutableStateOf("Resistor") }
@@ -165,7 +166,7 @@ internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, o
                 }) { Text("Place component") }
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                 HorizontalDivider()
-                TextButton(onClick = { showSpice = true }) { Text("Run ngspice analysis") }
+                TextButton(enabled = simulationEngine != null, onClick = { showSpice = true }) { Text("Run SPICE analysis") }
                 Text("Voltmeter (A − B)", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(meterA, { meterA = it }, label = { Text("Red probe socket (0–2047)") })
                 OutlinedTextField(meterB, { meterB = it }, label = { Text("Black probe socket (0–2047)") })

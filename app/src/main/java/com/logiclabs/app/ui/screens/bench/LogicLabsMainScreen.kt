@@ -773,6 +773,7 @@ fun LogicLabsMainScreen(
                 } else {
                     BreadboardCanvas(
                         circuit = circuit,
+                        simulationEngine = container.spiceEngine,
                         modifier = Modifier.fillMaxSize(),
                         activeWireColor = bench.activeWireColor,
                         defaultWireManhattan = settings.defaultRoutingManhattan,

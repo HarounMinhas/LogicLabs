@@ -24,3 +24,16 @@ interactive tick is not a professional transient analysis. The active board is
 validated before deserialization clears it. JSON v3 identifies electronics
 projects, and JSON v1/v2 and LLCB v1/v2/v3 are accepted.
 Automatic CI is paused; see [development status](development-status.md).
+
+## Offline SPICE analysis
+
+The Components panel also opens an independent analog-only SPICE dialog when
+the application supplies an engine. The dialog offers operating point,
+transient with separate requested output and maximum internal step, an
+explicit initial-conditions switch, linear/decade/octave AC sweep and voltage
+source DC sweep. The imported netlist path additionally supports current
+source sweeps. Analysis configuration edits clear the prior result; the
+result view and CSV use actual native samples. The shared controller waits
+for cancellation cleanup before another run. If a native session becomes
+unavailable, restart the process; no cancellation or runtime success claim
+is made without validation.

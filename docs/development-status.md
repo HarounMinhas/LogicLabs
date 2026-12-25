@@ -197,3 +197,17 @@ have AArch64 machine type, correct unversioned SONAME/NEEDED and 0x4000
 (16 KiB) LOAD alignment. The x86_64 build and final APK packaging need a
 separate completed verification. Gradle project configuration and task
 enumeration now PASS; full unit tests, lint and APK tasks are separate gates.
+
+### UI integration checkpoint
+Implemented in app and feature-breadboard: app composition root injects the
+SimulationEngine interface; analysis/import requests use the shared
+SimulationController and await cancellation cleanup. The direct dependency
+from feature-breadboard to core-spice was removed. UI exposes linear,
+decade and octave AC requests; transient output and maximum step separately,
+and optional initial conditions; changing analysis inputs clears prior
+results. Actual Compose compilation, lint and device interactions still need
+their final verification. The physical editor continues to use the legacy
+circuit for project storage and live educational instrumentation.
+
+Added mixed-signal and accuracy scope documentation. The current checked-in
+ngspice COPYING and AUTHORS match the verified upstream archive byte-for-byte.
