@@ -284,3 +284,8 @@ Debug APK: PASS (`:app:assembleDebug`).
   in Haptics; the feature-tools library now declares the existing VIBRATE
   permission. The only direct vibrator calls are in these two modules.
   Targeted tools and app lint revalidation required.
+- FAIL: application lint identified two ResourceCycle diagnostics involving
+  the inherited name LogicLabs.Theme.Base in base and API-27 theme resources.
+  Renamed the common parent to LogicLabsBaseTheme (no dotted implicit parent),
+  preserving its explicit framework parent and all window attributes.
+  The API-27 attribute remains restricted to its versioned resource.

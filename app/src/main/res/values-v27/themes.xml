@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="LogicLabs.Theme" parent="@style/LogicLabs.Theme.Base">
+    <style name="LogicLabs.Theme" parent="@style/LogicLabsBaseTheme">
         <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>
