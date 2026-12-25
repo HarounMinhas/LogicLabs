@@ -62,3 +62,9 @@ NOT RUN, so this does not establish Android JNI runtime correctness.
 
 A dedicated required Gradle JNI rerun then passed all 12 tests (zero skips),
 so all 351 distinct Gradle tests passed across the two invocations.
+
+Final offline Gradle verification after the theme and haptic manifest
+corrections succeeded, with unchanged test tasks up-to-date and app tests
+re-executed. Aggregate XML: 351 tests, zero failures/errors/skips. All
+current module lint reports have zero errors (warnings remain), and both
+debug and instrumentation APK builds pass. Android runtime NOT RUN.

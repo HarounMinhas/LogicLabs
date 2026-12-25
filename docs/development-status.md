@@ -289,3 +289,29 @@ Debug APK: PASS (`:app:assembleDebug`).
   Renamed the common parent to LogicLabsBaseTheme (no dotted implicit parent),
   preserving its explicit framework parent and all window attributes.
   The API-27 attribute remains restricted to its versioned resource.
+
+### Final local packaging and lint checkpoint
+
+Last verified code commit: `fe1fcbe58dad2dde5ced7261a12d4da6eb2807bb`.
+- PASS: targeted `:feature-tools:lintDebug :app:lintDebug :app:assembleDebug`
+  completed successfully using the offline Gradle cache.
+- PASS: every module's current lint report has zero errors. App has 16
+  warnings, tools 7, instruments 6, breadboard 2, design system 2; other
+  reports have no issues. Warnings include dependency-version suggestions,
+  API attribute compatibility and Compose conventions; not clean-zero-warning.
+- PASS: rebuilt debug APK after removing the potential theme cycle.
+  Final SHA-256 `11e70a474268af7be6f5e93d46277bcf91bb7fd4d95e16f796995651420ae6a2`
+  (31,865,785 bytes). This supersedes the earlier APK hash. ZIP, V2 debug
+  signature, 16 KiB zipalign, manifest and native notices reverified. All
+  ten packaged libraries are byte-identical to the earlier ELF-checked
+  APK. Package name/version/min/target SDK and permissions unchanged.
+- Device validation remains NOT RUN: no ADB device or hypervisor.
+- Next action: run actual Android instrumented tests on arm64 or x86_64,
+  followed by native lifecycle/analysis UI checks, shared project-model
+  persistence and schematic/instrument integration. No public release.
+- PASS: final offline Gradle regression command with mandatory host JNI
+  environment, both pure module test tasks, testDebugUnitTest and
+  assembleDebugAndroidTest. BUILD SUCCESSFUL, app unit tests re-executed,
+  unchanged tasks up-to-date; aggregate XML still 351 tests, zero
+  failures/errors/skips. Test APK remains byte-identical to the verified
+  instrumentation APK hash above. No device tests run.

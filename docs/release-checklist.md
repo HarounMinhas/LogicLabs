@@ -4,7 +4,7 @@ No production release or signing-key use is authorized. This is a gate list,
 not a statement that all gates pass. See [development status](development-status.md).
 
 - [x] Full current Gradle JVM and Android unit suite, with mandatory host JNI.
-- [ ] Current lint, debug APK and instrumentation APK build.
+- [x] Current lint, debug APK and instrumentation APK build (warnings remain).
 - [x] Rebuild ngspice 47 and JNI for arm64-v8a and x86_64 from checked source.
 - [x] APK integrity, v2 signature, package/version/min/target SDK, manifest,
   absence of INTERNET, native dependency closure, 16 KB ELF and ZIP alignment.
