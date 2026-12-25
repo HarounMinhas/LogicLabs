@@ -1,5 +1,7 @@
 # Development status — 2026-12-24
 
+Current task register: [MASTER-TODO.md](MASTER-TODO.md). Requirements: [REQUIREMENTS.md](REQUIREMENTS.md). Agent workflow: [AGENTS.md](../AGENTS.md). Read the latest checkpoint below rather than treating historical statuses as current.
+
 Branch: `feature/electronics-simulator`, PR #1 (draft). Audited original HEAD
 `745ccf8220c07d4eae3b88ba5007bfc68568bfda`, 25 commits ahead of main
 `78b6bca1512002d58c6d95278a18617ddbb05c30`. Existing modules: app, core-digital,
@@ -315,3 +317,28 @@ Last verified code commit: `fe1fcbe58dad2dde5ced7261a12d4da6eb2807bb`.
   unchanged tasks up-to-date; aggregate XML still 351 tests, zero
   failures/errors/skips. Test APK remains byte-identical to the verified
   instrumentation APK hash above. No device tests run.
+
+
+## 2026-12-25 — permanent agent handoff and backlog
+
+Documentation-only continuation from remote `e6319b1393c5cc7c880cf396ee7a7241101a3b71`;
+last verified production code remains `fe1fcbe58dad2dde5ced7261a12d4da6eb2807bb`.
+Added AGENTS.md (autonomous workflow, Git/CI, token/computational efficiency,
+acceptance and handoff), MASTER-TODO.md (stable task IDs, priorities, prerequisites,
+checkboxes, acceptance criteria and historical evidence), REQUIREMENTS.md (A–T
+product contract), and scripts/check-backlog.py (local document integrity check).
+Linked them from README and release checklist; preserved earlier checkpoints.
+PASS: `python3 scripts/check-backlog.py`: 150 task IDs (28 DONE, 62 PARTIAL,
+56 TODO, 4 BLOCKED), valid dependency references and no cycles. DONE scopes
+are narrow and evidence-based; T-04 remains recurring.
+No production or test code changed; no new Android/native build or runtime
+verification claimed. Historical 351 unique Gradle tests and 12 included host JNI
+tests, lint zero errors and both APK builds retain their prior scope only.
+Device remains NOT RUN (no device/emulator in the preceding validation).
+
+Next actionable work: A-04/A-05/A-06, then A-07/M-01/M-04; independent B-04/B-06/B-07
+and controller/UI improvements as dependencies permit. B-09/S-04/S-05/S-06 are
+blocked on a supported Android runtime. Keep PR #1 draft, workflow_dispatch-only,
+[skip ci], never dispatch Actions and preserve main. Use the master register
+for completion evidence; append exact verified code/commit, tests and blockers
+each session. This documentation commit is not a new verification of the APK.

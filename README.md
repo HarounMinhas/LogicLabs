@@ -76,6 +76,7 @@ is separate from live educational co-simulation, imported circuits do not
 automatically map to physical breadboard placements, and manufacturer model
 import and the editable shared schematic are unfinished.
 
+- **Agents and contributors on this feature branch:** [AGENTS.md](AGENTS.md) · [Master TODO](docs/MASTER-TODO.md) · [Requirements](docs/REQUIREMENTS.md)
 - [Current development status](docs/development-status.md)
 - [Architecture](docs/architecture.md) · [Component catalog](docs/component-library.md)
 - [Local ngspice/Android build](docs/android-native-build.md)
@@ -259,6 +260,8 @@ Contributions are welcome from students, teachers, lab instructors, and Android 
 - **Improve the design.** Better gestures, accessibility, or new themes are always appreciated.
 
 **How to send a change**
+
+For the active electronics-simulator feature branch, agents must instead follow [AGENTS.md](AGENTS.md) and its existing-branch/PR/CI restrictions. The general instructions below describe upstream contributions.
 
 1. Fork the repository and create a branch:
    ```bash
