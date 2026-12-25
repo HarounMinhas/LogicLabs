@@ -260,3 +260,15 @@ Debug APK: PASS (`:app:assembleDebug`).
   internal dynamic receiver permission are present.
 - AGP reported it could not strip native debug symbols and kept the files
   as built; not a packaging failure. Private APK, no public release.
+
+### Mandatory Gradle JNI and lint remediation
+
+- PASS: `:core-spice:testDebugUnitTest --rerun` with
+  LOGICLABS_HOST_JNI set to the freshly built host library directory;
+  12 tests, zero failures/errors/skips. Combined with the preceding Gradle
+  XML, 351 distinct tests passed across the two invocations, none untested.
+- FAIL: initial complete lint invocation reported two MissingPermission
+  findings in feature-instruments PanelHaptics. The app already declares
+  VIBRATE; now the library manifest declares the same required permission,
+  without expanding the merged app permission set. Initial build sequence
+  stopped before instrumentation APK completion. Revalidation required.

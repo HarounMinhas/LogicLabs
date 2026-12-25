@@ -59,3 +59,6 @@ The debug app compiled and packaged successfully. APK integrity, v2 debug
 signature, 16 KiB ZIP alignment and 16 KiB ELF LOAD alignment for all
 packaged native libraries were verified. Connected Android tests remain
 NOT RUN, so this does not establish Android JNI runtime correctness.
+
+A dedicated required Gradle JNI rerun then passed all 12 tests (zero skips),
+so all 351 distinct Gradle tests passed across the two invocations.
