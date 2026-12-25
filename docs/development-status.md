@@ -272,3 +272,15 @@ Debug APK: PASS (`:app:assembleDebug`).
   VIBRATE; now the library manifest declares the same required permission,
   without expanding the merged app permission set. Initial build sequence
   stopped before instrumentation APK completion. Revalidation required.
+- PASS: `:app:assembleDebugAndroidTest` after the permission correction;
+  instrumented test source compiled and test APK packaged, ZIP and v2
+  debug-signature verified. Android test APK SHA-256
+  `d15efbc67b2bda7d16db7fbd1b79678d63acdc861f6d47ba66656ca8d5ecf8d6`.
+  No connected test was executed.
+- PASS: revalidated `:app:assembleDebug` after the manifest correction;
+  merged app manifest/binary unchanged, exact previous APK hash retained.
+- PASS: rerun feature-instruments lint, 0 errors and 6 warnings.
+- FAIL: feature-tools lint exposed two analogous MissingPermission findings
+  in Haptics; the feature-tools library now declares the existing VIBRATE
+  permission. The only direct vibrator calls are in these two modules.
+  Targeted tools and app lint revalidation required.
