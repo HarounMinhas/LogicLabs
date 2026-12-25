@@ -60,6 +60,14 @@ object SpiceNetlistCompiler {
         val vectors = linkedSetOf<String>()
         val adjacency = roots.associateWith { mutableSetOf<String>() }
         var expanded = 0
+        // Independent ideal voltage sources in a closed loop produce an
+        // underdetermined branch current (even if their voltages agree).
+        val idealSourceParent = names.values.associateWith { it }.toMutableMap()
+        fun sourceRoot(node: String): String {
+            var n = node
+            while (idealSourceParent.getValue(n) != n) n = idealSourceParent.getValue(n)
+            return n
+        }
 
         for ((index, instance) in circuit.components.sortedWith(compareBy({ it.reference.lowercase(Locale.ROOT) }, { it.id })).withIndex()) {
             val def = requireNotNull(ComponentCatalog.find(instance.typeId)) { "Unsupported component: ${instance.typeId}" }
@@ -89,6 +97,11 @@ object SpiceNetlistCompiler {
             if (def.spiceKind in setOf(SpiceKind.VOLTAGE, SpiceKind.SINE, SpiceKind.PULSE, SpiceKind.VCVS)) {
                 val resistance = params["seriesResistance"] ?: 0.0
                 require(a != b || resistance > 0) { "Shorted ideal voltage source: ${instance.reference}" }
+                if (def.spiceKind != SpiceKind.VCVS && resistance == 0.0) {
+                    val ra = sourceRoot(a); val rb = sourceRoot(b)
+                    require(ra != rb) { "Loop of ideal voltage sources: ${instance.reference}" }
+                    idealSourceParent[ra] = rb
+                }
                 vectors.add("i($name)")
             }
             when (def.spiceKind) {
@@ -146,7 +159,7 @@ object SpiceNetlistCompiler {
         }
         is AnalysisRequest.AcSweep -> {
             require(request.startHz.isFinite() && request.stopHz.isFinite() && request.startHz > 0 &&
-                request.stopHz >= request.startHz && request.stopHz <= 1e12 && request.points in 1..MAX_SAMPLES) { "Invalid AC sweep" }
+                request.startHz >= 1e-12 && request.stopHz >= request.startHz && request.stopHz <= 1e12 && request.points in 1..MAX_SAMPLES) { "Invalid AC sweep" }
             val ratio = request.stopHz / request.startHz
             val estimated = when (request.scale) {
                 SweepScale.LINEAR -> request.points.toDouble()
@@ -160,10 +173,15 @@ object SpiceNetlistCompiler {
         is AnalysisRequest.DcSweep -> {
             val source = circuit.components.singleOrNull { it.id == request.sourceId }
             require(source != null && source.typeId in setOf("voltage", "current")) { "Sweep requires an independent DC source" }
-            require(listOf(request.start, request.stop, request.step).all { it.isFinite() } && request.step != 0.0 &&
-                (request.stop - request.start) / request.step >= 0 &&
-                abs((request.stop - request.start) / request.step) < MAX_SAMPLES &&
-                abs(request.start) <= 1e4 && abs(request.stop) <= 1e4) { "Invalid or oversized DC sweep" }
+            val dc = requireNotNull(ComponentCatalog.find(source.typeId)).parameters.single { it.id == "dc" }
+            require(listOf(request.start, request.stop, request.step).all { it.isFinite() } &&
+                request.step != 0.0 && request.start in dc.minimum..dc.maximum &&
+                request.stop in dc.minimum..dc.maximum) { "DC sweep exceeds source range" }
+            val intervals = (request.stop - request.start) / request.step
+            require(intervals >= 0 && intervals < MAX_SAMPLES &&
+                request.start + request.step != request.start &&
+                request.stop - request.step != request.stop &&
+                abs(request.step) <= dc.maximum - dc.minimum) { "Invalid or oversized DC sweep" }
             ".dc ${names.getValue(request.sourceId)} ${number(request.start)} ${number(request.stop)} ${number(request.step)}"
         }
     }

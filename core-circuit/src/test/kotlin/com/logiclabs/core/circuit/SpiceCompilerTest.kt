@@ -79,4 +79,37 @@ V3 n2 0 DC 10.0 AC 0
         assertTrue(n.text().contains("R3a n1 n3 2500.0"))
         assertTrue(n.text().contains("R3b n3 0 7500.0"))
     }
+    @Test fun dcSweepRespectsSourceTypeAndRepresentableStep() {
+        val c = divider().copy(components = divider().components.map {
+            if (it.id == "b") it.copy(typeId = "current", parameters = mapOf("dc" to 0.01)) else it
+        })
+        assertTrue(SpiceNetlistCompiler.compile(c, AnalysisRequest.DcSweep("b", -0.01, 0.01, 0.001)).text().contains(".dc I3"))
+        for (request in listOf(
+            AnalysisRequest.DcSweep("b", 0.0, 101.0, 1.0),
+            AnalysisRequest.DcSweep("b", 100.0, 100.0, 1e-20),
+            AnalysisRequest.DcSweep("b", 1.0, 0.0, 0.1)
+        )) assertThrows(IllegalArgumentException::class.java) { SpiceNetlistCompiler.compile(c, request) }
+    }
+
+    @Test fun rejectsIdealVoltageSourceLoopsButAllowsSeriesResistance() {
+        val c = divider()
+        val second = instance("v2", "voltage", "V2", "in", "g", "dc" to 10.0)
+        assertThrows(IllegalArgumentException::class.java) {
+            SpiceNetlistCompiler.compile(c.copy(components = c.components + second), AnalysisRequest.OperatingPoint)
+        }
+        val safe = second.copy(parameters = second.parameters + ("seriesResistance" to 1.0))
+        assertTrue(SpiceNetlistCompiler.compile(c.copy(components = c.components + safe),
+            AnalysisRequest.OperatingPoint).text().contains("Rser"))
+        val loop = c.copy(components = c.components + listOf(
+            instance("v2", "voltage", "V2", "in", "out"),
+            instance("v3", "voltage", "V3", "out", "g")
+        ))
+        assertThrows(IllegalArgumentException::class.java) { SpiceNetlistCompiler.compile(loop, AnalysisRequest.OperatingPoint) }
+    }
+
+    @Test fun rejectsExtremeAcStartEvenForLinearSweep() {
+        assertThrows(IllegalArgumentException::class.java) {
+            SpiceNetlistCompiler.compile(divider(), AnalysisRequest.AcSweep(SweepScale.LINEAR, 2, Double.MIN_VALUE, 1.0))
+        }
+    }
 }

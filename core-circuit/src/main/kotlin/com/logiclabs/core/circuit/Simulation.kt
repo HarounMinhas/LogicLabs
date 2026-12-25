@@ -2,6 +2,7 @@ package com.logiclabs.core.circuit
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -59,8 +60,9 @@ class SimulationController(private val scope: CoroutineScope, private val engine
     private var active: Job? = null
 
     /** Call on the owning UI/scheduler thread. Returns false if an analysis is already running. */
+    @Synchronized
     fun start(circuit: CircuitModel, request: AnalysisRequest): Boolean {
-        if (active?.isActive == true) return false
+        if (active?.isCompleted == false || scope.coroutineContext[Job]?.isActive == false) return false
         val supported = engines.filter { request.kind in it.capabilities.analyses }
         val engine = supported.firstOrNull { it.isAvailable }
         if (engine == null) {
@@ -71,7 +73,7 @@ class SimulationController(private val scope: CoroutineScope, private val engine
             return false
         }
         mutableStatus.value = SimulationStatus.Running
-        active = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 mutableStatus.value = SimulationStatus.Finished(withContext(Dispatchers.Default) { engine.analyze(circuit, request) })
             } catch (e: CancellationException) {
@@ -81,8 +83,29 @@ class SimulationController(private val scope: CoroutineScope, private val engine
                 mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(FailureKind.ENGINE_ERROR, e.message ?: "Engine error"))
             }
         }
+        active = job
+        job.invokeOnCompletion { cause ->
+            // Cancellation can occur before the coroutine body has even started.
+            synchronized(this) {
+                if (active === job && cause is CancellationException) mutableStatus.compareAndSet(
+                    SimulationStatus.Running,
+                    SimulationStatus.Finished(SimulationResult.Failure(FailureKind.CANCELLED, "Analysis cancelled"))
+                )
+            }
+        }
+        job.start()
         return true
     }
 
+    /** Waits for the engine's cooperative/native cleanup, not just cancellation request. */
     suspend fun stop() { active?.cancelAndJoin() }
+
+    /** On circuit edits: stop the previous analysis before invalidating its results. */
+    suspend fun invalidate() {
+        val invalidated = synchronized(this) { active }
+        invalidated?.cancelAndJoin()
+        synchronized(this) {
+            if (active === invalidated) mutableStatus.value = SimulationStatus.Idle
+        }
+    }
 }

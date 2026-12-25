@@ -16,6 +16,12 @@ data class TimeSignalMetrics(
     val peakToPeak get() = maximum - minimum
 }
 
+data class PowerMetrics(
+    val averageWatts: Double,
+    val energyJoules: Double,
+    val apparentVoltAmperes: Double
+)
+
 /** Time-weighted measures for adaptive samples, assuming linear interpolation between them. */
 object SignalAnalysis {
     fun timeMetrics(time: DoubleArray, values: DoubleArray): TimeSignalMetrics {
@@ -37,6 +43,29 @@ object SignalAnalysis {
         }
         require(integral.isFinite() && energy.isFinite() && energy >= 0) { "Signal exceeds metric range" }
         return TimeSignalMetrics(values.min(), values.max(), integral, sqrt(energy))
+    }
+
+    /**
+     * Passive sign convention: voltage is positive at the terminal where current enters.
+     * Both traces share adaptive sample times; their product is quadratic between samples.
+     * Apparent power is Vrms × Irms over the selected interval, not reactive power.
+     */
+    fun powerMetrics(time: DoubleArray, voltage: DoubleArray, current: DoubleArray): PowerMetrics {
+        val v = timeMetrics(time, voltage)
+        val i = timeMetrics(time, current)
+        val duration = time.last() - time.first()
+        var mean = 0.0
+        for (k in 1 until time.size) {
+            val a = voltage[k - 1]; val b = voltage[k]
+            val c = current[k - 1]; val d = current[k]
+            val weight = (time[k] - time[k - 1]) / duration
+            // Simpson integration is exact for the product of two linear traces.
+            mean += weight * (a * c / 3 + b * d / 3 + a * d / 6 + b * c / 6)
+        }
+        val energy = mean * duration
+        val apparent = v.rms * i.rms
+        require(mean.isFinite() && energy.isFinite() && apparent.isFinite()) { "Power exceeds metric range" }
+        return PowerMetrics(mean, energy, apparent)
     }
 
     /** Absolute magnitude relative to one unit; only a unit-amplitude reference implies gain. */

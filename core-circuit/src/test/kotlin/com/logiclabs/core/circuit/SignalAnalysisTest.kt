@@ -37,4 +37,26 @@ class SignalAnalysisTest {
             ResultCsv.write(listOf(SignalVector("=hello", doubleArrayOf(1.0))), StringWriter())
         }
     }
+    @Test fun averagePowerUsesExactProductOfAdaptiveLinearTraces() {
+        val time = doubleArrayOf(0.0, 0.1, 2.0)
+        val voltage = doubleArrayOf(0.0, 0.1, 2.0)
+        val current = doubleArrayOf(0.0, 0.2, 4.0)
+        val metrics = SignalAnalysis.powerMetrics(time, voltage, current)
+        assertEquals(8.0 / 3, metrics.averageWatts, 1e-12)
+        assertEquals(16.0 / 3, metrics.energyJoules, 1e-12)
+        assertEquals(8.0 / 3, metrics.apparentVoltAmperes, 1e-12)
+        val delivered = SignalAnalysis.powerMetrics(time, voltage, current.map { -it }.toDoubleArray())
+        assertEquals(-metrics.averageWatts, delivered.averageWatts, 1e-12)
+        assertEquals(metrics.apparentVoltAmperes, delivered.apparentVoltAmperes, 1e-12)
+    }
+
+    @Test fun powerRejectsMalformedAndOverflowingTraces() {
+        val time = doubleArrayOf(0.0, 1.0)
+        assertThrows(IllegalArgumentException::class.java) {
+            SignalAnalysis.powerMetrics(time, doubleArrayOf(1.0, 1.0), doubleArrayOf(1.0))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SignalAnalysis.powerMetrics(time, doubleArrayOf(1e300, 1e300), doubleArrayOf(1.0, 1.0))
+        }
+    }
 }
