@@ -111,4 +111,59 @@ class NgSpiceEngineTest {
         val res = result(imported.circuit, imported.analysis)
         assertEquals(5.0, res.signal("v(${res.nodeNames.getValue("out")})").real.single(), 1e-8)
     }
+    @Test fun currentSourceSweepUsesAmpereAxis() = runBlocking {
+        val board = CircuitModel(listOf("g", "out").map(::ElectricalNode), emptyList(), listOf(
+            c("current", "i", "I1", "g", "out", "dc" to 0.0),
+            c("resistor", "r", "R1", "out", "g", "resistance" to 1000.0)
+        ), "g")
+        val request = AnalysisRequest.DcSweep("i", 0.0, .005, .001)
+        val res = result(board, request)
+        assertEquals(.005, res.signal("i-sweep").real.last(), 1e-10)
+        assertEquals(5.0, res.signal(output(board, request)).real.last(), 1e-8)
+    }
+
+    @Test fun rcDischargeAtOneTimeConstant() = runBlocking {
+        val board = CircuitModel(listOf("g", "out").map(::ElectricalNode), emptyList(), listOf(
+            c("capacitor", "c", "C1", "out", "g", "capacitance" to 1e-4, "initialVoltage" to 5.0),
+            c("resistor", "r", "R1", "out", "g", "resistance" to 10000.0)
+        ), "g")
+        val request = AnalysisRequest.Transient(.005, 1.0, useInitialConditions = true)
+        val res = result(board, request)
+        assertEquals(5.0 * kotlin.math.exp(-1.0), res.signal(output(board, request)).real.last(), .015)
+    }
+    @Test fun genericLedOperatingPointSatisfiesKirchhoffAndModel() = runBlocking {
+        val board = CircuitModel(listOf("g", "in", "out").map(::ElectricalNode), emptyList(), listOf(
+            c("voltage", "v", "V1", "in", "g", "dc" to 5.0),
+            c("resistor", "r", "R1", "in", "out", "resistance" to 330.0),
+            c("led", "d", "D1", "out", "g")
+        ), "g")
+        val request = AnalysisRequest.OperatingPoint
+        val res = result(board, request)
+        val voltage = res.signal(output(board, request)).real.single()
+        val current = -res.signal("i(${res.componentNames.getValue("v")})").real.single()
+        assertEquals((5.0 - voltage) / 330.0, current, 1e-8)
+        // The catalog's illustrative model uses IS=1e-20, N=2, RS=10 Ω.
+        // At nominal 27 °C, Vd = N*Vt*ln(1+I/IS) + I*RS.
+        val thermalVoltage = 1.380649e-23 * 300.15 / 1.602176634e-19
+        val expected = 2 * thermalVoltage * kotlin.math.ln1p(current / 1e-20) + current * 10
+        assertEquals(expected, voltage, .01)
+    }
+
+    @Test fun seriesRlcResonanceHasUnityResistorGain() = runBlocking {
+        val board = CircuitModel(listOf("g", "in", "mid", "out").map(::ElectricalNode), emptyList(), listOf(
+            c("voltage", "v", "V1", "in", "g", "dc" to 0.0, "ac" to 1.0),
+            c("inductor", "l", "L1", "in", "mid", "inductance" to .01),
+            c("capacitor", "c", "C1", "mid", "out", "capacitance" to 1e-6),
+            c("resistor", "r", "R1", "out", "g", "resistance" to 100.0)
+        ), "g")
+        val f0 = 1 / (2 * PI * kotlin.math.sqrt(.01 * 1e-6))
+        val request = AnalysisRequest.AcSweep(SweepScale.LINEAR, 3, f0 * .9, f0 * 1.1)
+        val res = result(board, request)
+        val axis = res.signal("frequency").real
+        val index = axis.indices.minBy { kotlin.math.abs(axis[it] - f0) }
+        val trace = res.signal(output(board, request))
+        assertEquals(f0, axis[index], 1e-6)
+        assertEquals(1.0, trace.real[index], .002)
+        assertEquals(0.0, requireNotNull(trace.imaginary)[index], .002)
+    }
 }
