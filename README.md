@@ -64,6 +64,26 @@ Most circuit apps show flat diagrams. Logic Labs shows the real layout instead: 
 
 ---
 
+## Electronics simulator development branch
+
+The existing digital trainer and saved projects remain supported. This draft
+branch adds seven educational analog component types and an optional offline
+ngspice 47 engine with a shared circuit model, OP/transient/AC/DC sweep analysis,
+restricted local SPICE import, actual result previews and CSV export.
+
+This is not yet a professional mixed-signal release: the analog analysis path
+is separate from live educational co-simulation, imported circuits do not
+automatically map to physical breadboard placements, and manufacturer model
+import and the editable shared schematic are unfinished.
+
+- [Current development status](docs/development-status.md)
+- [Architecture](docs/architecture.md) · [Component catalog](docs/component-library.md)
+- [Local ngspice/Android build](docs/android-native-build.md)
+- [Verification](docs/testing.md) · [Release gates](docs/release-checklist.md)
+
+The upstream release buttons below refer to the original digital trainer,
+not a released SPICE build. Automatic CI is paused; use local builds only.
+
 ## Download
 
 | Source | How |

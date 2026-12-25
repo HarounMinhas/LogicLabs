@@ -35,3 +35,9 @@ oscilloscope or Bode instrument). Native library absence is reported explicitly.
 The restricted netlist importer converts bounded local R/C/L/V/I/E/G text into
 the same typed model before compilation; input text never reaches the native
 API. Import through SAF is an independent analysis, not a persisted project.
+
+The controller now explicitly invalidates prior results after waiting for
+cancellation cleanup and rejects overlapping work while an engine is stopping.
+It remains a core API; the existing analysis dialog still schedules its own
+job. Adaptive trace power metrics are shared pure functions (signed average
+power, energy and apparent power), not yet connected to a physical meter UI.

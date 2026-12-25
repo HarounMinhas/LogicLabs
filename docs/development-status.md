@@ -120,3 +120,80 @@ both Android ABI libraries after the patch. Full Android build continues.
   5 restricted-import tests and all 7 host JNI tests). Debug APK built.
 - Prior complete APK: v2 signature and 16 KB zipalign check passed, arm64-v8a
   and x86_64 libraries and license assets present. Device/emulator NOT RUN.
+
+## 2026-12-25 — continuation audit and circuit-core hardening
+
+Last verified code commit: `f4f0e53eef7ccc3d7e248e33cd7e4aead8d068ad` (parent
+`019a55174090b8a7b9106b0a7511b0c4307b59f1`, unchanged since the previous handoff).
+Phase: P0 / A, C, D, I, L, P (partial). Status: development; not release-ready.
+
+Implemented in core-circuit:
+- Independent ideal voltage-source cycles rejected before native invocation,
+  including equal-voltage parallel sources (underdetermined branch current).
+  Finite series-resistor sources remain permitted. Dependent-source and
+  inductor loops are not comprehensively diagnosed.
+- DC sweep bounds follow the actual source's SI parameter range (current and
+  voltage differ); reject non-representable increments and excessive samples.
+  AC sweep starts below 1 pHz are rejected.
+- Controller prevents overlapping analyses during cancellation cleanup, handles
+  cancelled caller scopes, and exposes explicit result invalidation.
+- Time-weighted real average power, energy and apparent power use the exact
+  product of piecewise-linear voltage/current traces. Signed power follows
+  passive convention; not a new physical meter or reactive-power implementation.
+
+Tests executed: fresh standalone Kotlin 2.0.21/JDK 17/JUnit runs.
+- PASS: 15 original core-circuit tests against the handoff source archive.
+- PASS: 24 current core-circuit tests (9 new regressions).
+- PASS: 139 standalone JVM regression tests in total, including the 24
+  core-circuit tests, all core-digital and core-bridge Kotlin tests, and pure
+  project persistence/share/file IO tests; zero failures. This is not a full
+  Gradle or Android test run. The older intermediate 18/22/137 test counts
+  overlap and must not be added.
+- Historical full Gradle count of 338 and eight host JNI tests is not a
+  current verification result. See the latest testing checkpoint below.
+
+Environment reconstructed: JDK 17.0.21.1+2, Kotlin 2.0.21, Gradle 8.14,
+AGP 8.5.2, SDK 35, build-tools 34/35, NDK r27c, ADB 37.0.4,
+GCC/G++, Make, Python. Official SDK/NDK archives checked against repository
+manifest checksums; Gradle and JDK archives SHA-256 verified. ngspice 47
+source SHA-256 exactly matches the pinned recipe. Git clone succeeded using
+the environment's supplied CA bundle (no TLS validation disabled).
+Gradle initially failed AGP resolution due to a per-session proxy and missing
+CA trust; importing both supplied certificates into a local Java truststore
+and using the current session proxy restored artifact downloads.
+
+Device validation: NOT RUN — ADB devices list empty; /dev/kvm absent.
+Source manifest declares VIBRATE, no INTERNET; merged APK manifest still
+requires verification. The existing Android JNI test is not a host test.
+No new modules, dependencies, licenses, signing keys, or releases.
+
+CI: main remains `78b6bca1512002d58c6d95278a18617ddbb05c30`, with no
+workflow files. Feature branch contains only the workflow_dispatch workflow.
+Actions API reported four historical runs (two push, two pull_request) from
+2026-12-23 before CI was paused, and the same four after the hardening commit.
+PR #1 remains open and draft. Keep quota restrictions and [skip ci].
+
+Next action: finish local Gradle/native verification and run actual Android
+JNI instrumentation on a compatible device. Then connect the shared engine
+controller and result measurements to the UI; extend shared-model persistence
+and editable schematic layout. No true transient mixed-signal co-simulation,
+manufacturer model import, full instrumentation or professional release claim.
+
+### Native host checkpoint
+- PASS: Rebuilt the pinned ngspice 47 Linux shared engine and JNI against JDK
+  17 with the existing source patch. The linked dependency resolves to the
+  freshly compiled `libngspice.so.0`.
+- PASS: all **12** host JNI JUnit tests, including the eight historical
+  regressions and four newly executed scientific references: DC current
+  sweep in amperes, RC discharge, generic LED KCL and model equation, and
+  series RLC unity resistor gain/zero phase at resonance.
+- The standalone 139-test JVM suite does not include these 12 host tests.
+  They are distinct in this checkpoint (151 tests across the two suites).
+- Device JNI remains NOT RUN.
+
+Native reference commit: `c4730758e081eebcf15e5720b8316c32005ea08b`.
+PASS: arm64-v8a cross-compilation using NDK r27c. All three native libraries
+have AArch64 machine type, correct unversioned SONAME/NEEDED and 0x4000
+(16 KiB) LOAD alignment. The x86_64 build and final APK packaging need a
+separate completed verification. Gradle project configuration and task
+enumeration now PASS; full unit tests, lint and APK tasks are separate gates.

@@ -1,0 +1,28 @@
+# Release checklist — draft only
+
+No production release or signing-key use is authorized. This is a gate list,
+not a statement that all gates pass. See [development status](development-status.md).
+
+- [ ] Full current Gradle JVM and Android unit suite, with mandatory host JNI.
+- [ ] Current lint, debug APK and instrumentation APK build.
+- [ ] Rebuild ngspice 47 and JNI for arm64-v8a and x86_64 from checked source.
+- [ ] APK integrity, v2 signature, package/version/min/target SDK, manifest,
+  absence of INTERNET, native dependency closure, 16 KB ELF and ZIP alignment.
+- [ ] Android JNI smoke test on actual hardware/emulator; DC, transient, AC,
+  digital regression, lifecycle, cancellation and repeated executions.
+- [ ] Offline physical-editor interactions, accessibility, project
+  save/import/recovery, migrations, and no loss of existing project.
+- [ ] Shared circuit model, editable schematic, undo/redo and professional
+  instruments integrated with actual results; unsupported features explicit.
+- [ ] Validated bounded model import, mixed-signal scope and scientific tests;
+  native untrusted-input isolation and memory/CPU stress verification.
+- [ ] Full distribution license and corresponding-source review; verify
+  included native notices for exact binaries.
+- [ ] Debug APK hash and delivery without public release.
+- [ ] PR #1 stays draft until release gates pass. Main unchanged; no merge.
+- [ ] Actions quota preserved, no automatic or manual run until authorized.
+
+To reactivate automatic CI after explicit quota restoration, restore the
+branch-specific push and pull_request filters under `on:` in
+`.github/workflows/electronics-build.yml`, add full native and lint validation,
+and omit [skip ci] on future commits. Do not dispatch it now.

@@ -42,3 +42,11 @@ interactive shell/control commands to the JNI implementation.
   segment alignment for libngspice, liblogiclabs_spice and libc++.
 - NOT RUN: Android device execution, actual JNI on Android, leak/long-term
   stress tests, emulator, full mixed-signal and XSPICE tests. No release claim.
+
+## 2026-12-25 host verification
+
+Fresh checksum-verified ngspice 47 source and the pinned patch built locally
+with JDK 17/GCC. Twelve mandatory host JNI tests passed, including DC current
+sweep, RC discharge, a generic LED model equation/KCL reference and RLC
+resonance, in addition to the prior eight tests. These results do not imply
+Android loading or device execution.
