@@ -5,8 +5,8 @@ not a statement that all gates pass. See [development status](development-status
 
 - [ ] Full current Gradle JVM and Android unit suite, with mandatory host JNI.
 - [ ] Current lint, debug APK and instrumentation APK build.
-- [ ] Rebuild ngspice 47 and JNI for arm64-v8a and x86_64 from checked source.
-- [ ] APK integrity, v2 signature, package/version/min/target SDK, manifest,
+- [x] Rebuild ngspice 47 and JNI for arm64-v8a and x86_64 from checked source.
+- [x] APK integrity, v2 signature, package/version/min/target SDK, manifest,
   absence of INTERNET, native dependency closure, 16 KB ELF and ZIP alignment.
 - [ ] Android JNI smoke test on actual hardware/emulator; DC, transient, AC,
   digital regression, lifecycle, cancellation and repeated executions.
@@ -18,9 +18,9 @@ not a statement that all gates pass. See [development status](development-status
   native untrusted-input isolation and memory/CPU stress verification.
 - [ ] Full distribution license and corresponding-source review; verify
   included native notices for exact binaries.
-- [ ] Debug APK hash and delivery without public release.
-- [ ] PR #1 stays draft until release gates pass. Main unchanged; no merge.
-- [ ] Actions quota preserved, no automatic or manual run until authorized.
+- [x] Debug APK hash and delivery without public release.
+- [x] PR #1 stays draft until release gates pass. Main unchanged; no merge.
+- [x] Actions quota preserved, no automatic or manual run until authorized.
 
 To reactivate automatic CI after explicit quota restoration, restore the
 branch-specific push and pull_request filters under `on:` in

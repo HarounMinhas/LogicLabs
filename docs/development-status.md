@@ -218,3 +218,45 @@ RLC resonance, current sweep and controlled voltage. The probe checked the
 divider, RC charge/discharge, current sweep and controlled-source endpoint
 voltages against analytical references. Other example response shape
 checks are covered separately by native unit tests; Android import NOT RUN.
+
+### Full Gradle and dual-ABI checkpoint — 2026-12-25
+
+Last verified code commit: `b0d7118bd6159ca2e34332103a75f331dcaa849e`.
+Phase: P0 baseline and selected A–E/I/L/P/R improvements; draft, not release-ready.
+
+- PASS: Gradle `:core-circuit:test :core-digital:test testDebugUnitTest`
+  produced 351 tests in XML, 339 passing, zero failures/errors, 12 skipped
+  (the native tests when the required host library variable was unset).
+  The same 12 tests passed separately with the freshly built host JNI, so
+  do not sum overlapping counts. The standalone 139 JVM tests also overlap.
+- PASS: app and feature-breadboard Kotlin/Compose compilation.
+- PASS: both Android ABIs rebuilt from pinned ngspice 47 source, retaining
+  the existing patch. All six SPICE-related ELF files have 16 KiB LOAD
+  alignment, correct machine/SONAME/dependencies and six JNI exports per ABI.
+  The merged native files are present for both supported SPICE ABIs.
+- PASS: merged debug manifest inspected; no INTERNET permission.
+- NOT RUN: Android JNI and all connected tests; ADB reports no attached
+  device, no /dev/kvm or emulator is available in this environment.
+  Software-only emulator setup was not attempted; no runtime claim.
+- Security: restricted typed import remains in place; no arbitrary commands,
+  unsafe vendor model support, or new dependencies. Native execution is
+  serialized; true interruption and hard process limits still require work.
+- License: existing upstream notices and the ngspice source license retained;
+  final complete distribution and corresponding-source audit remains open.
+- No new Gradle modules. Changes to core-circuit, core-spice, app,
+  feature-breadboard, documentation, and example circuits.
+- Next: run mandatory JNI under Gradle, finish APK/lint/test packaging gates,
+  then execute connectedDebugAndroidTest on actual hardware and expand
+  shared project persistence, schematic and instrument integration.
+
+Debug APK: PASS (`:app:assembleDebug`).
+- Package com.logiclabs.app, version 1.1.2 (4), min SDK 26, target SDK 35.
+- 31,851,717 bytes; SHA-256
+  `583ab5be1df1ee9b42e0de8df847860962bf1e66cb8a60a2eb60865ba3c250ce`.
+- ZIP integrity, v2 debug signing, 16 KiB zipalign PASS; native SPICE
+  libraries for arm64-v8a and x86_64 and all three native notices included.
+  DataStore packages its own other ABI binaries; that does not establish
+  32-bit SPICE support. No INTERNET permission; VIBRATE and application's
+  internal dynamic receiver permission are present.
+- AGP reported it could not strip native debug symbols and kept the files
+  as built; not a packaging failure. Private APK, no public release.

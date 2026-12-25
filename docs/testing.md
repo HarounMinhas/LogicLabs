@@ -47,3 +47,15 @@ against model-specific numerical references, not an assumed constant Vf.
 The current compiler and importer reject unsupported directives and components
 before JNI. Add host and device checks for nonlinear circuits, native cleanup,
 cancellation, model imports and repeated simulations before release.
+
+## 2026-12-25 verification
+
+See the [development status](development-status.md) for the exact revision.
+The Gradle JUnit XML recorded 351 total tests, 339 passing, 12 skipped
+(native variable unset), and zero failures/errors. All 12 host JNI tests
+passed separately with the freshly compiled native engine; these same
+tests are already represented in the Gradle total. Do not add them twice.
+The debug app compiled and packaged successfully. APK integrity, v2 debug
+signature, 16 KiB ZIP alignment and 16 KiB ELF LOAD alignment for all
+packaged native libraries were verified. Connected Android tests remain
+NOT RUN, so this does not establish Android JNI runtime correctness.
