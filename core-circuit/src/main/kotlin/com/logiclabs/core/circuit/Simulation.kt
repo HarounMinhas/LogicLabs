@@ -117,9 +117,16 @@ class SimulationController(private val scope: CoroutineScope, private val engine
     /** Waits for the engine's cooperative/native cleanup, not just cancellation request. */
     suspend fun stop() { active?.cancelAndJoin() }
 
+    /** Immediately reject new work and request cancellation, including from non-suspending owners. */
+    @Synchronized
+    fun requestClose() {
+        closed = true
+        active?.cancel()
+    }
+
     /** Permanently stop this controller, awaiting in-flight cleanup. Engines remain caller-owned. */
     suspend fun close() {
-        val job = synchronized(this) { closed = true; active }
+        val job = synchronized(this) { requestClose(); active }
         withContext(NonCancellable) {
             job?.cancelAndJoin()
             synchronized(this@SimulationController) { mutableStatus.value = SimulationStatus.Idle }

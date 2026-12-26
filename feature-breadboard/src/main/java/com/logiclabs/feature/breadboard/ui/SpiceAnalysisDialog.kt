@@ -18,6 +18,7 @@ import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.bridge.topology.AD200Topology
 import com.logiclabs.core.circuit.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -52,6 +53,13 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
     val controller = remember(scope, engine) { SimulationController(scope, listOf(engine)) }
+    DisposableEffect(controller) {
+        onDispose {
+            // Disposal cannot suspend and the composition scope is being cancelled.
+            controller.requestClose()
+            CoroutineScope(Dispatchers.Default).launch { controller.close() }
+        }
+    }
     var ground by remember { mutableStateOf(AD200Topology.TERM_POWER_GND.toString()) }
     var mode by remember { mutableStateOf(AnalysisKind.OPERATING_POINT) }
     var first by remember { mutableStateOf("0.001") }

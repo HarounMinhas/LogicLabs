@@ -648,3 +648,25 @@ not implemented; no change to the existing digital bench.
   harounminhasindonesian-collab; access verification service failed. No remote
   update or Actions run initiated. Next: C-03 adapters and lifecycle integration,
   with focused tests and old-bench verification; restore GitHub write access.
+
+## 2026-12-27 — C-03 analysis owner disposal
+
+Based on feature HEAD `31f3716b006afb70b4ac9706879861dce5f9d2ff`.
+The analysis dialog now requests controller cancellation immediately on disposal
+and awaits cleanup in a separate coroutine; new starts are rejected immediately.
+C-03 remains PARTIAL: educational and digital common-engine adapters, lossless
+mapping and broader owner integration are not implemented. The digital bench is
+unchanged.
+
+- PASS `source scripts/cloud-env.sh && bash scripts/test-jvm.sh :core-circuit:test
+  --tests '*SimulationControllerTest'` with JVM proxy and system trust store:
+  7 tests, 0 failures/errors/skips (JUnit XML). Initial attempt could not resolve
+  Gradle without JVM proxy; the diagnosed retry passed. Backlog structural check
+  PASS 150 tasks.
+- Android dialog compilation and device lifecycle tests NOT RUN (SDK 35 absent);
+  native/APK/device/security/license/release gates unchanged. Last verified code
+  is this local increment; prior verification applies only to its original revision.
+  Remote feature HEAD remains `31f3716`; earlier push was denied HTTP 403 and
+  access verification failed. Next: implement explicit educational/digital
+  adapters with lossless model mapping, focused routing tests, and verify dialog
+  lifecycle on Android when the SDK/runtime is available.
