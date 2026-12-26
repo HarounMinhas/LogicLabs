@@ -8,7 +8,7 @@
 - Each item has a **stable ID**, priority, state, prerequisites, scope and acceptance condition. “After —” means no hard prerequisite; a prerequisite must meet the relevant interface/acceptance scope before integration. Read requirements and relevant domain docs for additional acceptance details. P0 stability/architecture first, P1 professional functionality, P2 advanced extensions. A blocked runtime task must not stop independent tasks.
 - For each task selected, inspect actual state, set IN PROGRESS with optional owner/date, implement, test, update state and append evidence (commit/ref, test command/results/count, target host/device, date). If blocked, record exact blocker and resumption condition. PARTIAL/NOT VERIFIED are unchecked; keep implemented scope and missing acceptance explicit. Reopen when regressions invalidate evidence. Never renumber IDs or remove history; split tasks with new IDs as needed.
 - The [development status](development-status.md) is chronological evidence; this is the current task register; the [release checklist](release-checklist.md) is the independent release gate. Keep all synchronized. Do not copy all test logs here. Run `python3 scripts/check-backlog.py` locally after edits to validate unique IDs, dependency references/cycles and checkbox/evidence consistency.
-- Next actionable sequence: M-04 (lossless legacy migration); C-03/C-04/C-05, B-04/B-06/B-07 and E-02/E-03 can progress as dependencies permit. B-09/S-04/S-05/S-06 are hardware-blocked until a supported runtime appears. Reassess after each completed task. T-04 is recurring, not a one-time completed gate.
+- Next actionable sequence: B-07 (solver-wide limits); B-05, C-03/C-04/C-05 and E-02/E-03 can progress as dependencies permit. B-09/S-04/S-05/S-06 are hardware-blocked until a supported runtime appears. Reassess after each completed task. T-04 is recurring, not a one-time completed gate.
 
 ## Verification evidence (E1–E4 historical)
 
@@ -18,9 +18,11 @@
 - **E4** — [prior verified checkpoint e6319b1](https://github.com/HarounMinhas/LogicLabs/commit/e6319b1393c5cc7c880cf396ee7a7241101a3b71), [PR #1](https://github.com/HarounMinhas/LogicLabs/pull/1); workflow_dispatch only, historical Actions count 4, main unchanged, PR draft.
 - **E5** — 2026-12-26 Linux host, [development status](development-status.md): A-04/A-05 `56d1ccf`, A-06 `a51fc1a`, A-07 `f8f5255`, M-01 `5379245`. Gradle `:core-circuit:test :core-digital:test testDebugUnitTest` with mandatory host JNI, 369 distinct tests PASS including 12 JNI, zero failures/errors/skips. Android runtime NOT RUN.
 
+- **E6** — 2026-12-26 Linux host, [development status](development-status.md): M-04 `c24c648`, B-04/B-06 and partial B-07 `b31686d`. Offline Gradle suite with mandatory host JNI, 379 distinct tests PASS including 18 native, zero failures/errors/skips. Host JNI checked five times in one JVM. No Android runtime.
+
 ## A — Shared model and connectivity (R-A)
 
-Current scope: core-circuit supports definition and instance metadata, typed subcircuit interfaces, bounded validation and shared wiring snapshots. Editor migration, mixed-signal execution and subcircuit compilation remain separate (M-04, G-02, D-07).
+Current scope: core-circuit supports definition and instance metadata, typed subcircuit interfaces, bounded validation and shared wiring snapshots. M-04 covers legacy migration. Mixed-signal execution and subcircuit compilation remain separate (G-02, D-07).
 
 - [x] **A-01** · `P0 / DONE` · After: —. **Independent core-circuit model, typed SI parameters, arbitrary pin maps, stable definitions/instances/nodes and versioned catalog.** Acceptance: Pure JVM model/compiler tests pass; no Android dependency. Evidence: a5bb220; E1.
 - [x] **A-02** · `P0 / DONE` · After: A-01. **UI and SPICE numeric parsing/formatting distinction (M/MEG), locale and finite bounded values.** Acceptance: Parser/compiler regressions exercise suffixes and invalid/extreme input. Evidence: a5bb220; E1.
@@ -33,15 +35,15 @@ Current scope: core-circuit supports definition and instance metadata, typed sub
 
 ## B — Native ngspice/JNI (R-B)
 
-Current scope: serialized ngspice engine and bounded vector copies work on host; hard interruption/isolation and device runtime not established; c4b5638, c4730758, E2.
+Current scope: serialized lifecycle, joined cancellation, callback limits and bounded copies validated on host (E6). Solver-wide hard limits and Android runtime still open.
 
 - [x] **B-01** · `P0 / DONE` · After: —. **Pin and SHA-256 verify ngspice 47 source, retain documented embedded signal-handler/init patches and build recipes.** Acceptance: Fresh host build loads patched source; upstream notices matched. Evidence: c4b5638; c4730758; E2.
 - [x] **B-02** · `P0 / DONE` · After: B-01. **Serialized native JNI Init/Circ/Command/vector API and complex result vectors for supported analyses.** Acceptance: Host mandatory JNI suite exercises 12 regressions; no device claim. Evidence: c4b5638; c4730758; E2.
 - [x] **B-03** · `P0 / DONE` · After: B-01. **Build ARM64/x86-64 native closure via NDK r27c; verify machine, SONAME/NEEDED, JNI exports and 16 KiB ELF alignment.** Acceptance: Both ABIs compiled; six SPICE-related ELF files checked. Evidence: c16fc5a; E3.
-- [ ] **B-04** · `P0 / PARTIAL` · After: B-02. **Complete native lifecycle init/load/start/reset/close and resource cleanup; repeated runs and invalid netlists.** Acceptance: Host stress/repeated/reset/error/cleanup tests show no leaked state or invalid refs.
+- [x] **B-04** · `P0 / DONE` · After: B-02. **Complete native lifecycle init/load/start/reset/close and resource cleanup; repeated runs and invalid netlists.** Acceptance: Host stress/repeated/reset/error/cleanup tests show no leaked state or invalid refs. Evidence: E6, host JNI scope.
 - [ ] **B-05** · `P0 / PARTIAL` · After: B-02. **Native error/controlled exit, meaningful progress and resource diagnostics.** Acceptance: UI distinguishes error, unavailable, convergence and limits; tests for all outcomes.
-- [ ] **B-06** · `P0 / PARTIAL` · After: B-02. **True safe cancellation and native stop/reset, including long analysis; no false timeout-success.** Acceptance: Prove native execution actually stops and next analysis runs; no race/use-after-free.
-- [ ] **B-07** · `P0 / PARTIAL` · After: B-02. **Hard memory/time/vector/sample limits and bounded native copying.** Acceptance: Stress and adversarial tests produce limit errors without unbounded resources.
+- [x] **B-06** · `P0 / DONE` · After: B-02. **True safe cancellation and native stop/reset, including long analysis; no false timeout-success.** Acceptance: Prove native execution actually stops and next analysis runs; no race/use-after-free. Evidence: E6, host JNI scope.
+- [ ] **B-07** · `P0 / PARTIAL` · After: B-02. **Hard memory/time/vector/sample limits and bounded native copying.** Acceptance: Stress and adversarial tests produce limit errors without unbounded resources. Evidence: E6. Deck, callback and copy limits tested. In-process native stalls and internal allocations remain outside the guard. Resume with enforceable solver memory and wall-time containment, including no-callback fault tests.
 - [ ] **B-08** · `P1 / TODO` · After: B-06,B-07. **Evaluate and implement required process isolation for unsafe imports/long analyses.** Acceptance: ADR and fault/timeout containment tests; no untrusted raw native execution.
 - [ ] **B-09** · `P0 / BLOCKED` · After: B-03,S-03. **Native Android JNI smoke test on real ARM64 or x86-64 runtime.** Acceptance: connectedDebugAndroidTest actual OP/RC execution PASS; blocker: no ADB device/emulator, resume when available.
 
@@ -185,12 +187,12 @@ Current scope: compiler validation for source loops and floating topology; educa
 
 ## M — Persistence (R-M)
 
-Current scope: validated legacy v1–3 formats and atomic bounded saves; shared CircuitModel v1 codec available independently of editor storage. See [project format](project-format.md), 3662e32, E1.
+Current scope: validated legacy v1–3 formats and atomic bounded saves; LLCP v1 electrical codec and v2 board migration in core-data. Legacy editor saves remain the default. See [project format](project-format.md), E6.
 
 - [x] **M-01** · `P0 / DONE` · After: A-05,A-06. **Versioned shared electrical project schema for IDs, pins, params, model refs, layouts and nodes.** Acceptance: Round trip shared model; legacy active project remains intact. Evidence: E5.
 - [x] **M-02** · `P0 / DONE` · After: —. **Legacy JSON/LLCB v1–3 validation and bounded share decode, failed import cannot clear active circuit.** Acceptance: Persistence regressions and malformed inputs passed. Evidence: a7c32ad; E1.
 - [x] **M-03** · `P0 / DONE` · After: M-02. **Bounded UTF-8 file import and atomic same-directory project/draft replacement.** Acceptance: IO regressions verify bounded reads and no unsafe fallback. Evidence: 3662e32; E1.
-- [ ] **M-04** · `P0 / TODO` · After: M-01,M-02. **Migrate old JSON and LLCB/LOGIC (including v3) to shared schema, preserve stable IDs and values.** Acceptance: Fixtures each supported version, reject lossy export and unknown versions.
+- [x] **M-04** · `P0 / DONE` · After: M-01,M-02. **Migrate old JSON and LLCB/LOGIC (including v3) to shared schema, preserve stable IDs and values.** Acceptance: Fixtures each supported version, reject lossy export and unknown versions. Evidence: E6.
 - [ ] **M-05** · `P1 / TODO` · After: M-01. **Persist schematic/breadboard layout, analysis/instrument settings, local models and project metadata.** Acceptance: Round-trip all new data and schema versions; model provenance.
 - [ ] **M-06** · `P1 / PARTIAL` · After: M-03,M-04. **Autosave, manual save, duplicate/import/export and crash recovery.** Acceptance: Crash-safe tests and actual Android filesystem/SAF behavior; no silent data loss.
 - [ ] **M-07** · `P1 / PARTIAL` · After: M-04,F-01. **Round-trip all component types and old formats, decompression/size/count/recursion limits.** Acceptance: Malformed/extreme imports leave active project identical; complete matrix.
@@ -226,7 +228,7 @@ Current scope: current unit/host evidence E1/E2; no device results or full mixed
 - [x] **P-05** · `P0 / DONE` · After: G-01,M-02. **Existing digital/bridge/legacy persistence regression suite.** Acceptance: 351 aggregate unique Gradle tests include existing regressions, zero failure/skips. Evidence: e6319b1; E1.
 - [ ] **P-06** · `P1 / TODO` · After: G-07,G-08. **Mixed threshold/hysteresis/delay/event/feedback/oscillation/contention/open-drain/PWM/ADC/DAC refs.** Acceptance: Deterministic electrical and timing assertions.
 - [ ] **P-07** · `P1 / PARTIAL` · After: J-03,J-06,K-04,N-04. **UI component/wire/rotation/zoom/pan/probe/undo/import/save/model/sim start/stop tests.** Acceptance: Actual device interactions and project preservation; compile is not execution.
-- [ ] **P-08** · `P0 / PARTIAL` · After: B-04,B-06,B-07. **Native invalid input/reset/repeated run/cleanup/cancel/memory-limit tests.** Acceptance: Pass host and Android stress/cleanup; no SIGSEGV, leak or stale result.
+- [ ] **P-08** · `P0 / PARTIAL` · After: B-04,B-06,B-07. **Native invalid input/reset/repeated run/cleanup/cancel/memory-limit tests.** Acceptance: Pass host and Android stress/cleanup; no SIGSEGV, leak or stale result. Host lifecycle/cancellation checks in E6. Resume with B-07 hard limits and an attached Android runtime.
 - [ ] **P-09** · `P1 / PARTIAL` · After: H-11,M-07,O-06. **Security regressions corrupt/decompression/path/recursive includes/unsafe commands/nonfinite/model exhaustion.** Acceptance: All boundary/adversarial tests pass before native execution; report limitations.
 
 ## Q — License and supply chain (R-Q)

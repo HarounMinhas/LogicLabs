@@ -27,7 +27,9 @@ as supported. Native code will consume only these compiled netlists.
 The controller schedules on a worker dispatcher; it does not replace the legacy
 frame/tick path and does not silently switch a mixed circuit to an incomplete
 analog engine. It publishes result or distinct failure status and allows cancellation.
-The shared model is not yet a persisted project schema or schematic editor.
+The shared model has a bounded electrical codec and a versioned AD-200 layout.
+Legacy board migration is available through the project repository. Legacy editor
+saves remain the default. See [project format](project-format.md).
 
 `:core-spice` packages optional locally built JNI libraries and implements
 the serialized ngspice engine. The breadboard component panel exposes explicit

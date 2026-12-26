@@ -410,3 +410,76 @@ python3 scripts/check-backlog.py
   Next M-04: preserve legacy digital, switch, wire and console state before
   migrating fixtures. Do not persist a lossy SPICE projection. Independent
   B-04/B-06/B-07 and C-03/C-05 remain open.
+
+## 2026-12-26 — legacy migration and native lifecycle
+
+From feature head `b4771eb39db7af185a23c381c2b0b8a2c1b7f0d7`. Last verified
+code `b31686d53291373753b6057ba342e91f2c59d067` (tree
+`739f85125bc54047536ae5496ee4b97b8bfcc8a9`, identical to local `e13e42d`).
+GitHub owner connector commits were checked by tree ID against the tested
+checkout. The next checklist commit contains documentation only.
+
+- M-04 PASS (`c24c648`). CircuitModel, validation, topology and compiler
+  guard, CircuitProjectCodec, CircuitShareBytecode, ProjectsRepository and
+  LegacyProjectMigration. JSON, raw LLCB and LOGIC v1–3 fixtures pass through
+  the shared schema. Missing share IDs are assigned by record position.
+  Lossy reverse conversion fails before saving. Default editor saves unchanged.
+- B-04/B-06 PASS on host. NgSpiceEngine, spice_jni.cpp and pinned source
+  patch implement serialized reset/close, interrupt at solver pause checks
+  and worker join before copying or cleanup. NgSpiceEngineTest includes
+  30 invalid-load/reset cycles, three close/reinitialize cycles, ten live
+  long-deck cancellations followed by recovery, and coroutine cancellation.
+  Recovery divider 5 V ±1e-8 V. No partial vector returned as success.
+- B-07 PARTIAL. Bounded input, copy and callback tests include oversized
+  decks/vector sets, delayed polling with a five-point cap (sixth point trips
+  the guard), a 2 ms test deadline and two million copied doubles. No hard
+  process memory or wall-clock guarantee during stalled native calls.
+  Next B-07: bound the entire solver and verify non-returning calls and
+  allocation failures in a disposable process before unsafe workloads.
+  P-08 still needs device stress. B-05/C-03/C-05 can progress independently.
+
+### Reproduction and evidence
+
+Linux x86_64, Temurin 17.0.21.1, Gradle 8.14, Kotlin 2.0.21, SDK 35,
+build-tools 34/35 and NDK r27c. Local commands from repo root:
+
+```sh
+export JAVA_HOME=/tmp/ll/jdk ANDROID_HOME=/tmp/ll/sdk
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+export LOGICLABS_HOST_JNI="$PWD/core-spice/.native-build/host-jni"
+/tmp/ll/gradle-8.14/bin/gradle --offline --no-daemon --max-workers=3 :core-circuit:test :core-data:testDebugUnitTest :core-bridge:testDebugUnitTest
+bash core-spice/scripts/build-ngspice.sh host
+JOBS=3 bash core-spice/scripts/build-ngspice.sh android
+/tmp/ll/gradle-8.14/bin/gradle --offline --no-daemon --max-workers=3 :core-spice:testDebugUnitTest --rerun-tasks
+/tmp/ll/gradle-8.14/bin/gradle --offline --no-daemon --max-workers=3 :core-circuit:test :core-digital:test testDebugUnitTest :app:assembleDebug lintDebug :app:assembleDebugAndroidTest
+"$JAVA_HOME/bin/java" -Xcheck:jni -Dlogiclabs.requireNative=true -Djava.library.path="$LOGICLABS_HOST_JNI" -cp "core-circuit/build/classes/kotlin/main:core-spice/build/tmp/kotlin-classes/debug:core-spice/build/tmp/kotlin-classes/debugUnitTest:/tmp/ll/jars/*" org.junit.runner.JUnitCore com.logiclabs.core.spice.NgSpiceEngineTest{,,,,}
+python3 scripts/check-backlog.py
+```
+
+- Initial patch context and changed build-cache hash required fresh source
+  directories. Final checksum-verified ngspice 47 builds PASS on host and
+  both Android ABIs. Patch SHA-256 `086b39826c73c5fac84418d5536d40e3cfb2bca167021b17323c9c402b298a5b`.
+- Initial stress suite FAIL (1/17). ngspice warned and ignored an incomplete
+  resistor. JNI now treats ignored instance lines as errors. Checked JVM also
+  detected SIGILL replacement in evaluate.c. Embedded build now leaves it alone.
+  Final focused tests PASS (132 migration-related suite tests, 18 mandatory
+  native). Checked JVM PASS 90 executions in one process with no warnings.
+  Additional JNI-only GCC address/undefined sanitizer run PASS 18, leak
+  detection disabled. No full heap-leak or race-detector claim.
+- Integrated offline Gradle PASS (120 executed, 337 up-to-date including
+  unchanged focused tests). Inspected JUnit XML: 379 distinct tests, zero
+  errors/failures/skips. Nine lint XML reports, 0 errors, 62 warnings, 11
+  informational, none in changed files. PASS backlog structure 150 tasks,
+  36 DONE. No distribution or production signing.
+- Both debug APKs PASS `unzip -tq`, `apksigner verify --verbose` v2,
+  `zipalign -c -P 16 4`, `aapt dump badging` (app com.logiclabs.app
+  1.1.2/4, min 26 target 35, no INTERNET). AGP packaged unstripped SPICE
+  binaries. Checked six packaged SPICE ELF files with `readelf -h -lW -d
+  --dyn-syms` for machines, LOAD 0x4000, SONAME/NEEDED and eight JNI exports
+  per bridge. Three packaged notices match generated assets via `cmp`.
+  Debug SHA-256 `6497bc032609b59864b84cc0cd79ea795fb0ad305c48602d5edca024d5ed559a`,
+  test SHA-256 `eb462d89a62e1c743ab871af0e2369857e30ac5ead718691b5c6a7e073ee9ad9`.
+- NOT RUN connected tests. `adb devices` returned no devices. Resume
+  B-09/S-04–06 with arm64-v8a or x86_64 runtime. T-04 preflight confirmed
+  open draft #1, main `78b6bca` without workflows, feature dispatch-only
+  and four historical runs. No workflow dispatched.
