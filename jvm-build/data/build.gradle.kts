@@ -5,9 +5,9 @@ plugins {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 sourceSets.main {
     kotlin.srcDir("../../core-data/src/main/java")
-    kotlin.include("**/ProjectPersistence.kt", "**/CircuitShareBytecode.kt", "**/LegacyProjectMigration.kt", "**/ProjectFileIO.kt", "**/Ad200SimulationMapping.kt", "**/EducationalSimulationEngine.kt", "**/DigitalSimulationEngine.kt")
+    kotlin.include("**/SharedProjectCodec.kt", "**/CircuitProjectCodec.kt", "**/ProjectPersistence.kt", "**/CircuitShareBytecode.kt", "**/LegacyProjectMigration.kt", "**/ProjectFileIO.kt", "**/Ad200SimulationMapping.kt", "**/EducationalSimulationEngine.kt", "**/DigitalSimulationEngine.kt")
 }
-sourceSets.test { kotlin.srcDir("../../core-data/src/test/java"); kotlin.include("**/Ad200SimulationMappingTest.kt", "**/EducationalSimulationEngineTest.kt", "**/DigitalSimulationEngineTest.kt") }
+sourceSets.test { kotlin.srcDir("../../core-data/src/test/java"); kotlin.include("**/SharedProjectCodecTest.kt", "**/CircuitProjectCodecTest.kt", "**/Ad200SimulationMappingTest.kt", "**/EducationalSimulationEngineTest.kt", "**/DigitalSimulationEngineTest.kt") }
 dependencies {
     implementation(project(":core-circuit"))
     implementation(project(":core-digital"))

@@ -69,3 +69,13 @@ projects fail migration without replacing the original.
 Reverse conversion re-migrates the candidate and compares the entire model,
 rejecting unsupported edits such as schematic additions. This does not switch
 the default save format or add a new file picker.
+
+## Shared project envelope v1 (M-05 increment)
+
+`SharedProjectCodec` stores a title and description alongside an embedded LLCP
+circuit using a distinct `LLPR` header and version 1. It validates strict UTF-8,
+field lengths, the embedded circuit and trailing data before returning. Total size
+is limited to 16 MiB and each metadata field to 4096 UTF-8 bytes. Existing LLCP
+v1/v2 and legacy saves are unchanged. This in-memory codec is not yet wired to
+the editor or file flow; analysis and instrument settings and local model content
+remain unimplemented.

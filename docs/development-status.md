@@ -732,3 +732,20 @@ unchanged.
   and release gates NOT RUN. The previously documented remote push denial remains;
   no push or Actions run was attempted. Next: validate snapshot UI/lifecycle on a
   device and integrate editor-driven result invalidation/debounce.
+
+## 2026-12-27 — M-05 project metadata increment
+
+- Based on `a484365820cf24e1266873a89f20ab9cf505ce55`. Added an in-memory
+  versioned LLPR envelope containing bounded UTF-8 title and description plus a
+  validated LLCP circuit. Legacy and LLCP formats remain unchanged. M-05 remains
+  PARTIAL: editor/file integration, analysis/instrument settings and local model
+  contents/provenance remain open. No simulation controller or engine changes.
+- Focused JVM validation PASS: `/workspace/toolchains/gradle-8.14/bin/gradle -p
+  jvm-build --console=plain --max-workers=2 :jvm-data:test --tests
+  '*SharedProjectCodecTest' --tests '*CircuitProjectCodecTest'`, JDK 17.0.12,
+  proxy and system trust store; 6 tests, zero failures/errors/skips (JUnit XML).
+  Offline attempt failed because Gson 2.8.9 was not cached; proxy retry passed.
+  Kotlin daemon startup reported a transient error before successful compilation.
+  Backlog structural check PASS (150 tasks).
+  Android/native/APK/device/security/license/release gates NOT RUN. Next: finish
+  focused tests and implement remaining M-05 fields and integration.
