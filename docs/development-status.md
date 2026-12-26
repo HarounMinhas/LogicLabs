@@ -543,3 +543,35 @@ python3 scripts/check-backlog.py
   empty). Resume B-09/P-08/S-04–06 on a supported device, including
   executable extraction, allocator headroom and fault recovery. Next
   independent work B-05 diagnostics and C-03 routing.
+
+## 2026-12-26 — B-05 worker diagnostics and progress (E8)
+
+Verified code `130ffaa4735d96e0d2a827a6579c71c52298e2cc` from `9f688f6`,
+tree `2265c60c1763086c4901e28a2802440dbe313bae` identical to local
+`a48623c`. Checklist commit is documentation only. Updated spice_worker.cpp,
+IsolatedSpiceEngine, build-ngspice.sh, SpiceAnalysisDialog, worker and
+presentation tests, isolation ADR and native build notes. The UI shows
+elapsed time and distinct failure remedies. Classification depends on known
+ngspice 47 diagnostics. Unknown failures remain generic. No raw messages,
+new permissions, production signing, license changes or release.
+
+- Same Linux environment and exports as E7. Reused verified ngspice and JNI.
+  Relinked workers with the host and both Android compiler commands from
+  build-ngspice.sh (fault IDs 0–6 host only). Gradle native service initially
+  unavailable in sandbox. Retried with existing cache. Focused offline
+  `:core-spice:testDebugUnitTest :feature-breadboard:testDebugUnitTest`
+  found the 1e-8 s transient hit allocation before sample limits. Changed
+  fixture to 1e-3 s with five-point cap. Integrated rerun PASS using
+  `/tmp/ll/gradle-8.14/bin/gradle --offline --no-daemon --max-workers=3 :core-circuit:test :core-digital:test testDebugUnitTest :app:assembleDebug lintDebug :app:assembleDebugAndroidTest`.
+  58 executed, 399 up-to-date. XML 388 distinct, 18 JNI, seven worker,
+  zero failures/errors/skips. Nine lint reports, 62 warnings, 11 info, no errors.
+- PASS real conflicting sources vs bad resistor, controlled exit fixture,
+  time, allocation and sample limits, recovery at 5 V and −5 mA ±1e-8,
+  AC gain and DC endpoint ±1e-8, RC at τ ±0.015 V. UI formatting tested on JVM.
+- PASS both APKs unzip, apksigner v2, zipalign -P 16, aapt manifest,
+  packaged notices and readelf checks as E7. Debug SHA-256
+  `270a654c7ce59d6fc0bdda32b4a51ff415afc10dbf10351ba6ab68bf9620d031`,
+  test APK unchanged from E7. Android runtime NOT RUN (adb devices empty).
+  Resume B-09/P-08/S-04–06 on device. Next C-03/C-04. Backlog check
+  PASS 39/150 DONE. T-04 preflight draft #1, main unchanged, feature
+  dispatch-only, four historical runs. No workflow dispatched.

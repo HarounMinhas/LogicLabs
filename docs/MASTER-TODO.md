@@ -8,7 +8,7 @@
 - Each item has a **stable ID**, priority, state, prerequisites, scope and acceptance condition. “After —” means no hard prerequisite; a prerequisite must meet the relevant interface/acceptance scope before integration. Read requirements and relevant domain docs for additional acceptance details. P0 stability/architecture first, P1 professional functionality, P2 advanced extensions. A blocked runtime task must not stop independent tasks.
 - For each task selected, inspect actual state, set IN PROGRESS with optional owner/date, implement, test, update state and append evidence (commit/ref, test command/results/count, target host/device, date). If blocked, record exact blocker and resumption condition. PARTIAL/NOT VERIFIED are unchecked; keep implemented scope and missing acceptance explicit. Reopen when regressions invalidate evidence. Never renumber IDs or remove history; split tasks with new IDs as needed.
 - The [development status](development-status.md) is chronological evidence; this is the current task register; the [release checklist](release-checklist.md) is the independent release gate. Keep all synchronized. Do not copy all test logs here. Run `python3 scripts/check-backlog.py` locally after edits to validate unique IDs, dependency references/cycles and checkbox/evidence consistency.
-- Next actionable sequence: B-05, C-03/C-04/C-05 and E-02/E-03 can progress as dependencies permit. B-09/S-04/S-05/S-06 are hardware-blocked until a supported runtime appears. Reassess after each completed task. T-04 is recurring, not a one-time completed gate.
+- Next actionable sequence: C-03/C-04/C-05 and E-02/E-03 can progress as dependencies permit. B-09/S-04/S-05/S-06 are hardware-blocked until a supported runtime appears. Reassess after each completed task. T-04 is recurring, not a one-time completed gate.
 
 ## Verification evidence (E1–E4 historical)
 
@@ -21,6 +21,8 @@
 - **E6** — 2026-12-26 Linux host, [development status](development-status.md): M-04 `c24c648`, B-04/B-06 and partial B-07 `b31686d`. Offline Gradle suite with mandatory host JNI, 379 distinct tests PASS including 18 native, zero failures/errors/skips. Host JNI checked five times in one JVM. No Android runtime.
 
 - **E7** — 2026-12-26 Linux host, [development status](development-status.md), [isolation ADR](adr-spice-isolation.md), `26300b9`. 385 distinct Gradle tests PASS including 18 JNI and six worker tests. Both ABIs packaged. Android runtime NOT RUN.
+
+- **E8** — 2026-12-26 Linux host, [development status](development-status.md), `130ffaa`. 388 tests PASS including seven worker tests and UI status formatting. Android runtime NOT RUN.
 
 ## A — Shared model and connectivity (R-A)
 
@@ -43,7 +45,7 @@ Current scope: serialized lifecycle, joined cancellation, callback limits and bo
 - [x] **B-02** · `P0 / DONE` · After: B-01. **Serialized native JNI Init/Circ/Command/vector API and complex result vectors for supported analyses.** Acceptance: Host mandatory JNI suite exercises 12 regressions; no device claim. Evidence: c4b5638; c4730758; E2.
 - [x] **B-03** · `P0 / DONE` · After: B-01. **Build ARM64/x86-64 native closure via NDK r27c; verify machine, SONAME/NEEDED, JNI exports and 16 KiB ELF alignment.** Acceptance: Both ABIs compiled; six SPICE-related ELF files checked. Evidence: c16fc5a; E3.
 - [x] **B-04** · `P0 / DONE` · After: B-02. **Complete native lifecycle init/load/start/reset/close and resource cleanup; repeated runs and invalid netlists.** Acceptance: Host stress/repeated/reset/error/cleanup tests show no leaked state or invalid refs. Evidence: E6, host JNI scope.
-- [ ] **B-05** · `P0 / PARTIAL` · After: B-02. **Native error/controlled exit, meaningful progress and resource diagnostics.** Acceptance: UI distinguishes error, unavailable, convergence and limits; tests for all outcomes.
+- [x] **B-05** · `P0 / DONE` · After: B-02. **Native error/controlled exit, meaningful progress and resource diagnostics.** Acceptance: UI distinguishes error, unavailable, convergence and limits; tests for all outcomes. Evidence: E8, host worker and UI presentation tests.
 - [x] **B-06** · `P0 / DONE` · After: B-02. **True safe cancellation and native stop/reset, including long analysis; no false timeout-success.** Acceptance: Prove native execution actually stops and next analysis runs; no race/use-after-free. Evidence: E6, host JNI scope.
 - [x] **B-07** · `P0 / DONE` · After: B-02. **Hard memory/time/vector/sample limits and bounded native copying.** Acceptance: Stress and adversarial tests produce limit errors without unbounded resources. Evidence: E7, host process containment. Android runtime tracked separately under B-09/P-08.
 - [x] **B-08** · `P1 / DONE` · After: B-06,B-07. **Evaluate and implement required process isolation for unsafe imports/long analyses.** Acceptance: ADR and fault/timeout containment tests; no untrusted raw native execution. Evidence: E7, host process containment. Android runtime tracked separately under B-09/P-08.
