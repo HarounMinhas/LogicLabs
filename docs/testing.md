@@ -4,6 +4,14 @@ A PASS requires actual execution. A compiled instrumentation APK is not an
 Android runtime PASS; historical results are not current results. See
 [development status](development-status.md) for the latest results.
 
+## Validation timing
+
+DEVELOPMENT: focused tests and necessary compilation only. Defer unrelated full
+APK/native/device checks and record NOT RUN or BLOCKED. INTEGRATION: before
+merge to main, execute all applicable mandatory gates on the exact candidate,
+fix failures on the feature branch and revalidate. Do not merge on failed or
+blocked mandatory gates. See AGENTS.md and release-checklist.md.
+
 ## Local build and validation
 
 Use JDK 17, SDK 35, build-tools 34/35 and NDK r27c; see

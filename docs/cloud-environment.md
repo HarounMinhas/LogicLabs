@@ -4,6 +4,13 @@ Use Linux x86_64 with JDK 17 and the repository Gradle wrapper (8.14).
 Android requires SDK 35, build-tools 34.0.0 and 35.0.0; native work also
 requires NDK 27.2.12479018. See [native build](android-native-build.md).
 
+## Development-first default
+
+Do not provision the full native/Android environment for every feature task.
+Select capabilities on demand; use the setup and smoke scripts only when needed.
+Full integration provisioning is required before merge validation, not at every
+session start. See AGENTS.md for the authoritative operating modes.
+
 ## Cloud setup phase
 
 Provision trusted Android command-line tools in the cloud image and accept
