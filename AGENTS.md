@@ -14,13 +14,15 @@
 - Actions quota paused: never start any Actions workflow, even manually; preserve workflow_dispatch-only configuration. Use [skip ci] on all commits while paused. Check Actions history again after each remote update and before/after PR updates. Do not enable triggers, paid services or cloud builds without authorization. Keep PR open as draft while any release gate is unmet.
 - Respect licenses/authorship; no secrets, tokens, private keys, personal data or generated build artifacts in Git. Do not disable TLS validation; use verified local CA/proxy and pinned source checksums.
 
-## Silent Execution Mode (default)
+## Strict Silent Execution Mode (default)
 
-- Execute silently where the harness permits: omit routine progress messages, preambles, plans, command narration and intermediate summaries.
-- Communicate only when authorization is needed, a critical blocker prevents further progress, or execution ends; obey higher-priority communication requirements.
-- Target a final report of at most 50 words: completed tasks, test evidence, commit SHA, blockers and next action. Expand only when essential.
-- Bound tool output and extract relevant errors; avoid repeating checkpoint content.
-- Preserve mandatory verification, security, correctness and recoverable checkpoints. Continue autonomously without routine confirmation.
+- Zero routine intermediate assistant messages where the harness permits. No preambles, plans, progress updates, acknowledgments, explanations, command narration or intermediate summaries. Execute tools directly without conversational commentary; do not announce inspection, synchronization, implementation, testing or results.
+- Communicate only for essential authorization, an unrecoverable blocker preventing further safe progress, or the final report. Obey higher-priority communication requirements; host-generated activity logs may remain visible.
+- Batch related commands and file reads when safe. Retrieve only relevant sections; do not reread unchanged information unless mandatory verification or changed state requires it.
+- Suppress routine successful command output where practical, preserving exit codes and required evidence. Extract bounded relevant errors and test summaries; retain detailed logs when needed for diagnosis. Follow the efficiency and validation protocols below.
+- Reuse verified dependencies, caches and evidence. Avoid redundant checks, downloads, builds and retries; never omit mandatory safety checks, correctness verification or recoverable checkpoints.
+- Continue autonomously without routine confirmation. If remote write access is known blocked, preserve coherent local commits and export one combined recovery patch against the verified base before budget exhaustion; do not repeatedly retry unchanged authorization failures.
+- Final report: at most 50 words where practical, including completed tasks, test evidence, commit SHA, blockers, next action and recovery patch when applicable. Expand only when essential.
 
 ## Development-first operating mode (current default)
 
