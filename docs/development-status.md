@@ -483,3 +483,63 @@ python3 scripts/check-backlog.py
   B-09/S-04–06 with arm64-v8a or x86_64 runtime. T-04 preflight confirmed
   open draft #1, main `78b6bca` without workflows, feature dispatch-only
   and four historical runs. No workflow dispatched.
+
+## 2026-12-26 — B-07 and B-08 process containment
+
+Verified code `26300b918c7e87318d2ae9c8bf52dae98367d13c`, tree
+`683678b298a4d44d4f1da9542bbf2adca48a5e4d` identical to local `ca23467`,
+from remote `f170409d5577b5f23617d67922f32773eab50bf3`. Checklist commit
+is documentation only. See [isolation ADR](adr-spice-isolation.md).
+
+AppContainer now uses IsolatedSpiceEngine and spice_worker.cpp for every app
+analysis. Updated build-ngspice.sh, app packaging, NgSpiceDeviceSmokeTest,
+IsolatedSpiceEngineTest, architecture and native docs. Only compiler output
+is submitted. Worker shares the app UID. The process boundary protects the
+editor from solver stalls, allocation failure and crashes, without granting
+permission to execute raw imported decks. JNI remains a separate test path.
+
+### Local evidence
+
+Linux x86_64, JDK 17, Gradle 8.14, SDK 35, NDK r27c, verified ngspice 47
+archive and existing patch. Reused the pinned local toolchain and source.
+
+```sh
+export JAVA_HOME=/tmp/ll/jdk ANDROID_HOME=/tmp/ll/sdk
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+export LOGICLABS_HOST_JNI="$PWD/core-spice/.native-build/host-jni"
+bash core-spice/scripts/build-ngspice.sh host
+bash core-spice/scripts/build-ngspice.sh android
+/tmp/ll/gradle-8.14/bin/gradle --offline --no-daemon --max-workers=3 :core-spice:testDebugUnitTest
+/tmp/ll/gradle-8.14/bin/gradle --offline --no-daemon --max-workers=3 :core-circuit:test :core-digital:test testDebugUnitTest :app:assembleDebug lintDebug :app:assembleDebugAndroidTest
+python3 scripts/check-backlog.py
+```
+
+- Initial focused test discovery failed five worker preconditions because
+  Gradle prepended native search directories. Fixed lookup using
+  LOGICLABS_HOST_JNI. Focused rerun passed. Relinked workers with the same
+  script compiler commands after adding directive checks. Integrated run
+  PASS 57 tasks executed, 400 up-to-date. Inspected JUnit XML: 385 distinct,
+  0 failures/errors/skips including 18 mandatory JNI and six worker tests.
+  Lint XML: 9 reports, 62 warnings, 11 informational, 0 errors.
+- PASS divider 5 V and −5 mA ±1e-8, sweep endpoint 5 V ±1e-8,
+  complex AC gain 0.5 + 0j ±1e-8, RC at τ ±0.015 V. Repeated 150 ms
+  watchdog kills, 512 MiB allocation rejected, abort, cancellation,
+  excess points and control directive rejection with subsequent recovery.
+  Independently launched host worker-1 without the Kotlin watchdog.
+  Python resource.prlimit confirmed soft/hard AS 268435456 bytes, CPU
+  30 s. SIGALRM terminated the stalled child after 30.004 s.
+- Both debug APKs PASS unzip -tq, apksigner verify --verbose (v2),
+  zipalign -c -P 16 4, aapt dump badging and xmltree (app 1.1.2/4,
+  min 26 target 35, extraction enabled, no INTERNET). readelf confirmed
+  both PIE workers, linker64, origin RUNPATH, expected native dependencies,
+  eight JNI exports per bridge and 16 KiB LOAD alignment for all eight
+  SPICE-related ELF files. Three packaged notices matched assets via cmp.
+  Debug SHA-256 `c0f986af2142c5d7852f6451ad47183a6be10f876a0f939b5f9936ee92b6c86f`,
+  test SHA-256 `5292bea2909978e4df75b2882f165e3a83f0609e006683a0258164d487485d13`.
+  No production signing, release or change in model licenses.
+- PASS backlog structure 150 tasks, 38 DONE. T-04 preflight confirmed
+  draft PR #1, main 78b6bca with no workflows, feature dispatch-only,
+  four historical runs. No dispatch. NOT RUN Android runtime (adb devices
+  empty). Resume B-09/P-08/S-04–06 on a supported device, including
+  executable extraction, allocator headroom and fault recovery. Next
+  independent work B-05 diagnostics and C-03 routing.

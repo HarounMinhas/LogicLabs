@@ -6,11 +6,12 @@ not a statement that all gates pass. See [development status](development-status
 Checked gates below are historical evidence for the last verified code revision;
 reopen any affected gate after relevant code changes.
 
-Latest local verification at `b31686d` (2026-12-26) covers 379 tests including
-18 host JNI tests, lint (62 warnings), both native targets and both debug
+Latest local verification at `26300b9` (2026-12-26) covers 385 tests including
+18 host JNI and six worker tests, lint (62 warnings), both native targets and both debug
 APKs. See [development status](development-status.md) for hashes and validation.
 Legacy migration passed host fixtures. Android import, recovery, cancellation
-and JNI runtime remain unverified. Solver-wide resource isolation remains open.
+and JNI runtime remain unverified. Worker resource limits passed on Linux.
+Verify installed executable launch, limits and recovery on device before release.
 
 - [x] Full current Gradle JVM and Android unit suite, with mandatory host JNI.
 - [x] Current lint, debug APK and instrumentation APK build (warnings remain).
