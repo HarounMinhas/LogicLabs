@@ -630,3 +630,21 @@ focused tests; integrate with the existing bench without approximation.
 
 The push of `5ed14b0` to feature/electronics-simulator was rejected HTTP 403;
 remote remains `7c48b2d` as last checked. No retry; access could not be verified.
+
+## 2026-12-27 — C-03 controller lifecycle increment
+
+Based on feature HEAD `f5cf539cf9f0af9a528f27d19f6eab60d27079e4`.
+Controller close now prevents new analyses, waits for cancellation cleanup even
+if its caller is cancelled, clears status and leaves shared engines caller-owned.
+C-03 remains PARTIAL: educational/digital adapters and owner integration are
+not implemented; no change to the existing digital bench.
+
+- PASS focused `bash scripts/test-jvm.sh :core-circuit:test --tests
+  '*SimulationControllerTest'`: 6 tests, 0 failures/errors/skips, JDK 17.0.12.
+  Initial preflight lacked JDK; repository rootless setup recovered it. Initial
+  Gradle download lacked JVM proxy; retry used proxy and system Java trust store.
+- Android/native/APK/device tests NOT RUN; SDK 35 absent. Security, license and
+  release gates unchanged. GitHub push dry-run rejected HTTP 403 for
+  harounminhasindonesian-collab; access verification service failed. No remote
+  update or Actions run initiated. Next: C-03 adapters and lifecycle integration,
+  with focused tests and old-bench verification; restore GitHub write access.

@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,11 +59,12 @@ class SimulationController(private val scope: CoroutineScope, private val engine
     private val mutableStatus = MutableStateFlow<SimulationStatus>(SimulationStatus.Idle)
     val status = mutableStatus.asStateFlow()
     private var active: Job? = null
+    private var closed = false
 
     /** Call on the owning UI/scheduler thread. Returns false if an analysis is already running. */
     @Synchronized
     fun start(circuit: CircuitModel, request: AnalysisRequest, selectedEngine: SimulationEngine? = null): Boolean {
-        if (active?.isCompleted == false || scope.coroutineContext[Job]?.isActive == false) return false
+        if (closed || active?.isCompleted == false || scope.coroutineContext[Job]?.isActive == false) return false
         // Selection is by registered instance: never substitute another engine for an
         // explicitly chosen solver, even when it is unavailable or unsupported.
         if (selectedEngine != null && engines.none { it === selectedEngine }) {
@@ -114,6 +116,15 @@ class SimulationController(private val scope: CoroutineScope, private val engine
 
     /** Waits for the engine's cooperative/native cleanup, not just cancellation request. */
     suspend fun stop() { active?.cancelAndJoin() }
+
+    /** Permanently stop this controller, awaiting in-flight cleanup. Engines remain caller-owned. */
+    suspend fun close() {
+        val job = synchronized(this) { closed = true; active }
+        withContext(NonCancellable) {
+            job?.cancelAndJoin()
+            synchronized(this@SimulationController) { mutableStatus.value = SimulationStatus.Idle }
+        }
+    }
 
     /** On circuit edits: stop the previous analysis before invalidating its results. */
     suspend fun invalidate() {

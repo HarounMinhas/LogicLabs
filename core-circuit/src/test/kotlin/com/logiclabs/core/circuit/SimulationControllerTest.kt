@@ -74,6 +74,22 @@ class SimulationControllerTest {
         assertEquals(SimulationStatus.Idle, controller.status.value)
     }
 
+    @Test fun closeWaitsForCleanupAndPermanentlyRejectsStarts() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val cleaned = CompletableDeferred<Unit>()
+        val controller = SimulationController(this, listOf(engine {
+            entered.complete(Unit)
+            try { awaitCancellation() } finally { cleaned.complete(Unit) }
+        }))
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        withTimeout(5000) { entered.await() }
+        withTimeout(5000) { controller.close() }
+        assertTrue(cleaned.isCompleted)
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        controller.close()
+    }
+
     @Test fun refusesAlreadyCancelledScope() = runBlocking {
         val scope = CoroutineScope(Job())
         scope.cancel()
