@@ -3,9 +3,12 @@ package com.logiclabs.core.circuit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
@@ -71,6 +74,30 @@ class SimulationControllerTest {
         val finished = withTimeout(5000) { controller.status.first { it is SimulationStatus.Finished } }
         assertEquals(SimulationStatus.Finished(success), finished)
         controller.invalidate()
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+    }
+
+    @Test fun invalidationClearsImmediatelyAndSuppressesLateCancellation() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val cleanupStarted = CompletableDeferred<Unit>()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        val controller = SimulationController(this, listOf(engine {
+            entered.complete(Unit)
+            try { awaitCancellation() } finally {
+                withContext(NonCancellable) {
+                    cleanupStarted.complete(Unit)
+                    releaseCleanup.await()
+                }
+            }
+        }))
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        withTimeout(5000) { entered.await() }
+        val invalidation = launch { controller.invalidate() }
+        withTimeout(5000) { cleanupStarted.await() }
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        releaseCleanup.complete(Unit)
+        withTimeout(5000) { invalidation.join() }
         assertEquals(SimulationStatus.Idle, controller.status.value)
     }
 

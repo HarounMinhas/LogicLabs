@@ -693,3 +693,20 @@ unchanged.
 - C-03 remains PARTIAL: integrate engine ownership and UI selection, add broader
   digital and transient reference cases and run Android/integration gates. Next:
   integrate adapters without changing the existing live digital bench.
+
+## 2026-12-27 — Controller invalidation increment
+
+- Based on remote feature checkpoint `93cf61c18242a5439e51ab87a4510a37abf706d0`.
+  C-05 remains PARTIAL: invalidation now clears status before waiting for
+  cleanup and prevents the invalidated job from publishing afterward. New starts
+  remain blocked until cleanup completes. Editor-driven invalidation and debounce
+  are not implemented. C-03 engine ownership/UI selection and C-04 remain open.
+- PASS focused JVM `source scripts/cloud-env.sh && bash scripts/test-jvm.sh
+  :core-circuit:test --tests '*SimulationControllerTest'`: 8 tests, zero
+  failures/errors/skips (JUnit XML), JDK 17.0.12. Fresh environment required
+  checksum-verified JDK setup and Gradle download through the configured proxy.
+  Initial direct Gradle download failed DNS; proxy retry passed.
+- Android compilation and runtime NOT RUN; native, APK, device, security, license
+  and release gates unchanged. Resume C-03 ownership/selection while preserving
+  the live bench, then C-04 and remaining C-05 editor integration. No GitHub
+  update or Actions run initiated in this session.

@@ -62,6 +62,12 @@ class SimulationController(private val scope: CoroutineScope, private val engine
     val status = mutableStatus.asStateFlow()
     private var active: Job? = null
     private var closed = false
+    private var generation = 0L
+
+    @Synchronized
+    private fun publishIfCurrent(version: Long, status: SimulationStatus) {
+        if (generation == version && !closed) mutableStatus.value = status
+    }
 
     /** Call on the owning UI/scheduler thread. Returns false if an analysis is already running. */
     @Synchronized
@@ -92,21 +98,22 @@ class SimulationController(private val scope: CoroutineScope, private val engine
             return false
         }
         mutableStatus.value = SimulationStatus.Running
+        val version = ++generation
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                mutableStatus.value = SimulationStatus.Finished(withContext(Dispatchers.Default) { engine.analyze(circuit, request) })
+                publishIfCurrent(version, SimulationStatus.Finished(withContext(Dispatchers.Default) { engine.analyze(circuit, request) }))
             } catch (e: CancellationException) {
-                mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(FailureKind.CANCELLED, "Analysis cancelled"))
+                publishIfCurrent(version, SimulationStatus.Finished(SimulationResult.Failure(FailureKind.CANCELLED, "Analysis cancelled")))
                 throw e
             } catch (e: Exception) {
-                mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(FailureKind.ENGINE_ERROR, e.message ?: "Engine error"))
+                publishIfCurrent(version, SimulationStatus.Finished(SimulationResult.Failure(FailureKind.ENGINE_ERROR, e.message ?: "Engine error")))
             }
         }
         active = job
         job.invokeOnCompletion { cause ->
             // Cancellation can occur before the coroutine body has even started.
             synchronized(this) {
-                if (active === job && cause is CancellationException) mutableStatus.compareAndSet(
+                if (active === job && generation == version && !closed && cause is CancellationException) mutableStatus.compareAndSet(
                     SimulationStatus.Running,
                     SimulationStatus.Finished(SimulationResult.Failure(FailureKind.CANCELLED, "Analysis cancelled"))
                 )
@@ -123,6 +130,8 @@ class SimulationController(private val scope: CoroutineScope, private val engine
     @Synchronized
     fun requestClose() {
         closed = true
+        generation++
+        mutableStatus.value = SimulationStatus.Idle
         active?.cancel()
     }
 
@@ -137,10 +146,11 @@ class SimulationController(private val scope: CoroutineScope, private val engine
 
     /** On circuit edits: stop the previous analysis before invalidating its results. */
     suspend fun invalidate() {
-        val invalidated = synchronized(this) { active }
-        invalidated?.cancelAndJoin()
-        synchronized(this) {
-            if (active === invalidated) mutableStatus.value = SimulationStatus.Idle
+        val invalidated = synchronized(this) {
+            generation++
+            mutableStatus.value = SimulationStatus.Idle
+            active?.also { it.cancel() }
         }
+        invalidated?.cancelAndJoin()
     }
 }
