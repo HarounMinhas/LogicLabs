@@ -121,3 +121,34 @@ Controleer bij een nieuw project de actuele officiële documentatie; interfaces 
 - Android SDK: https://developer.android.com/tools
 
 Kernregel: **bewijs dat een nieuwe, normale agentsessie kan ontwikkelen voordat je meerdere agents of langdurige taken start.**
+
+## 9. Maak de repository zelfvoorzienend (fallback voor cloudprovisioning)
+
+**Een vooraf ingerichte cloudomgeving is een versnelling, geen noodzakelijke voorwaarde voor ontwikkeling.** Bewaar de herstelprocedure versiebeheerd in de repository, zodat een nieuwe agent niet afhankelijk is van ontoegankelijke startup-instructies of een eerder setupgesprek.
+
+- Gebruik `scripts/setup-cloud.sh` voor rootloze, idempotente installatie van ontbrekende toolchains; pin officiële archives en onafhankelijk geverifieerde SHA-256-checksums.
+- Gebruik `scripts/cloud-env.sh` om geldige bestaande installaties en schrijfbare caches te detecteren en verouderde JAVA_HOME, PATH en GRADLE_USER_HOME te corrigeren. Exporteer de effectieve waarden in de shell die de build uitvoert.
+- Laat `scripts/preflight.sh` bij een ontbrekende vereiste toolchain een begrensde herstelpoging uitvoeren (of expliciet verwijzen naar het uitvoerbare herstelcommando). Provision uitsluitend wat de taak nodig heeft.
+- Installeer buiten getrackte bestanden in een runtime-schrijfbare locatie. Geen sudo, apt-get, chown, geprivilegieerde mappen of uitgeschakelde TLS-verificatie. Hergebruik geverifieerde archives; voorkom gedeeltelijke installaties en gelijktijdige cacheconflicten.
+- Leg de procedure en het exacte startcommando vast in AGENTS.md. Houd cloud-startup dun: laat deze dezelfde repositoryscripts aanroepen in plaats van een tweede onafhankelijke implementatie te onderhouden.
+- Test als normale niet-geprivilegieerde agent: ontbrekende JDK, echte toegestane download, checksum, java/javac, minimale compilatie, preflight en tweede uitvoering zonder downloads. Verifieer vervolgens in een verse taak en voer gerichte projecttests uit.
+- Bij een blijvende infrastructuurblokkade: registreer concrete fout, effectieve paden, gebruikersrechten en netwerkbeperkingen; escaleer het cloudprobleem afzonderlijk. Vermijd eindeloze setupcycli.
+
+### Aanvullende LogicLabs-observatie
+
+Bij checkpoint `e1d0bc9` rapporteerde een nieuwe taak opnieuw een ontbrekende JDK 17, ontoegankelijke rootloze herstel-instructies en afwijkende JAVA_HOME/GRADLE_USER_HOME. C-03 bleef daardoor ongeverifieerd. De oorzaak van de configuratieoverdracht is niet vastgesteld. De repositorygebonden fallback is aanbevolen, maar de implementatie en werking ervan zijn op dit moment nog niet bevestigd.
+
+### Herbruikbare herstelprompt
+
+```text
+Inspect the existing repository provisioning, environment and preflight scripts.
+Do not depend on inaccessible cloud startup instructions.
+Implement repository-contained rootless recovery using official pinned,
+independently SHA-256-verified artifacts in runtime-writable directories.
+Detect and reuse valid tools and writable caches; correct stale environment
+variables. Preserve TLS and proxy settings. Never require root or sudo.
+Test missing-tool recovery as the actual runtime user, including a real
+download if needed, compilation, preflight and a repeat without downloads.
+Document the executable recovery command in AGENTS.md and checkpoint safely.
+Resume focused development tests. Respect branch, CI and merge restrictions.
+```
