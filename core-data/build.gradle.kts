@@ -27,6 +27,7 @@ dependencies {
     // :core-bridge themselves for their own rendering, so `implementation` rather than
     // `api` keeps this module's surface honest.
     implementation(project(":core-bridge"))
+    implementation(project(":core-circuit"))
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
