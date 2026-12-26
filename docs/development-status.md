@@ -575,3 +575,24 @@ new permissions, production signing, license changes or release.
   Resume B-09/P-08/S-04–06 on device. Next C-03/C-04. Backlog check
   PASS 39/150 DONE. T-04 preflight draft #1, main unchanged, feature
   dispatch-only, four historical runs. No workflow dispatched.
+
+
+## 2026-12-26 — C-03 routing checkpoint
+
+Based on remote `f30b4cf5416d97fe50371a641e5fefda67169cd3`. The previous
+local C-03 commit was absent from this fresh checkout's reflog and unreachable
+objects. Added explicit registered-engine selection to SimulationController;
+ambiguous selection and unsupported/unavailable selected engines fail without
+fallback. Added focused routing tests. Educational/digital adapters and lifecycle
+integration remain missing; C-03 remains partial.
+
+- BLOCKED: `source scripts/cloud-env.sh && bash scripts/test-jvm.sh
+  :core-circuit:test --tests '*SimulationControllerTest'`: JDK 17/javac absent,
+  default Gradle cache unwritable. Diagnosed retry with writable workspace cache
+  and installed Java 21 also failed preflight: runtime has no javac and is not
+  JDK 17. Non-root environment has no sudo; prior `/tmp/ll` cache is absent.
+  No tests or compilation ran for this change. Android, native, APK and device
+  checks NOT RUN; security/license/release state unchanged.
+- Next: provision project-supported JDK 17 and Gradle dependencies, run the
+  focused test above and inspect JUnit XML; fix any failures before extending
+  C-03 to educational/digital engines and lifecycle.

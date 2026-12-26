@@ -30,6 +30,25 @@ class SimulationControllerTest {
         assertEquals(FailureKind.NOT_AVAILABLE, failure().kind)
     }
 
+    @Test fun explicitSelectionNeverFallsBackAndAmbiguityRequiresSelection() = runBlocking {
+        val firstResult = SimulationResult.Success(listOf(SignalVector("first", doubleArrayOf(1.0))))
+        val first = engine { firstResult }
+        val unavailable = engine(false) { error("must not run") }
+        val controller = SimulationController(this, listOf(first, unavailable))
+        fun failure() = (controller.status.value as SimulationStatus.Finished).result as SimulationResult.Failure
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        assertEquals(FailureKind.NOT_SUPPORTED, failure().kind)
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint, unavailable))
+        assertEquals(FailureKind.NOT_AVAILABLE, failure().kind)
+        assertFalse(controller.start(circuit, AnalysisRequest.Transient(0.1, 1.0), first))
+        assertEquals(FailureKind.NOT_SUPPORTED, failure().kind)
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint, engine { error("unregistered") }))
+        assertEquals(FailureKind.NOT_SUPPORTED, failure().kind)
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint, first))
+        val finished = withTimeout(5000) { controller.status.first { it is SimulationStatus.Finished } }
+        assertEquals(SimulationStatus.Finished(firstResult), finished)
+    }
+
     @Test fun cancellationWaitsForCleanupAndInvalidatesResult() = runBlocking {
         val entered = CompletableDeferred<Unit>()
         val cleaned = CompletableDeferred<Unit>()

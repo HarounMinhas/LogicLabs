@@ -61,9 +61,24 @@ class SimulationController(private val scope: CoroutineScope, private val engine
 
     /** Call on the owning UI/scheduler thread. Returns false if an analysis is already running. */
     @Synchronized
-    fun start(circuit: CircuitModel, request: AnalysisRequest): Boolean {
+    fun start(circuit: CircuitModel, request: AnalysisRequest, selectedEngine: SimulationEngine? = null): Boolean {
         if (active?.isCompleted == false || scope.coroutineContext[Job]?.isActive == false) return false
-        val supported = engines.filter { request.kind in it.capabilities.analyses }
+        // Selection is by registered instance: never substitute another engine for an
+        // explicitly chosen solver, even when it is unavailable or unsupported.
+        if (selectedEngine != null && engines.none { it === selectedEngine }) {
+            mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(
+                FailureKind.NOT_SUPPORTED, "Selected engine is not registered"
+            ))
+            return false
+        }
+        val candidates = if (selectedEngine != null) listOf(selectedEngine) else engines
+        val supported = candidates.filter { request.kind in it.capabilities.analyses }
+        if (selectedEngine == null && supported.size > 1) {
+            mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(
+                FailureKind.NOT_SUPPORTED, "Select an engine for ${request.kind}"
+            ))
+            return false
+        }
         val engine = supported.firstOrNull { it.isAvailable }
         if (engine == null) {
             mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(
