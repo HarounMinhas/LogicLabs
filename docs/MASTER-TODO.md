@@ -8,28 +8,27 @@
 - Each item has a **stable ID**, priority, state, prerequisites, scope and acceptance condition. “After —” means no hard prerequisite; a prerequisite must meet the relevant interface/acceptance scope before integration. Read requirements and relevant domain docs for additional acceptance details. P0 stability/architecture first, P1 professional functionality, P2 advanced extensions. A blocked runtime task must not stop independent tasks.
 - For each task selected, inspect actual state, set IN PROGRESS with optional owner/date, implement, test, update state and append evidence (commit/ref, test command/results/count, target host/device, date). If blocked, record exact blocker and resumption condition. PARTIAL/NOT VERIFIED are unchecked; keep implemented scope and missing acceptance explicit. Reopen when regressions invalidate evidence. Never renumber IDs or remove history; split tasks with new IDs as needed.
 - The [development status](development-status.md) is chronological evidence; this is the current task register; the [release checklist](release-checklist.md) is the independent release gate. Keep all synchronized. Do not copy all test logs here. Run `python3 scripts/check-backlog.py` locally after edits to validate unique IDs, dependency references/cycles and checkbox/evidence consistency.
-- First actionable sequence: A-04/A-05/A-06 → A-07 and M-01/M-04; C-03/C-04/C-05, B-04/B-06/B-07 and E-02/E-03 can progress as dependencies permit. B-09/S-04/S-05/S-06 are hardware-blocked until a supported runtime appears. Reassess after each completed task. T-04 is recurring, not a one-time completed gate.
+- Next actionable sequence: M-04 (lossless legacy migration); C-03/C-04/C-05, B-04/B-06/B-07 and E-02/E-03 can progress as dependencies permit. B-09/S-04/S-05/S-06 are hardware-blocked until a supported runtime appears. Reassess after each completed task. T-04 is recurring, not a one-time completed gate.
 
-## Historical evidence (no new execution in the documentation update)
+## Verification evidence (E1–E4 historical)
 
 - **E1** — [testing](testing.md), [development status](development-status.md); final 351 distinct Gradle tests PASS, zero failures/errors/skips (mandatory native rerun and final offline verification with unchanged test tasks reused); last verified code commit [fe1fcbe](https://github.com/HarounMinhas/LogicLabs/commit/fe1fcbe58dad2dde5ced7261a12d4da6eb2807bb). Host and JVM only, no connected tests.
 - **E2** — [ngspice](ngspice-integration.md), [accuracy](simulation-accuracy.md), [example circuits](../examples/spice); 12 mandatory host JNI references PASS, 8 restricted examples executed; no device proof.
 - **E3** — [native build](android-native-build.md), [latest checkpoint](development-status.md); both native ABIs PASS, zero lint errors (warnings remain), APK/test APK packaging/signing/alignment verified. Final debug SHA-256 `11e70a474268af7be6f5e93d46277bcf91bb7fd4d95e16f796995651420ae6a2`; test APK `d15efbc67b2bda7d16db7fbd1b79678d63acdc861f6d47ba66656ca8d5ecf8d6`. Device NOT RUN.
 - **E4** — [prior verified checkpoint e6319b1](https://github.com/HarounMinhas/LogicLabs/commit/e6319b1393c5cc7c880cf396ee7a7241101a3b71), [PR #1](https://github.com/HarounMinhas/LogicLabs/pull/1); workflow_dispatch only, historical Actions count 4, main unchanged, PR draft.
-
-
+- **E5** — 2026-12-26 Linux host, [development status](development-status.md): A-04/A-05 `56d1ccf`, A-06 `a51fc1a`, A-07 `f8f5255`, M-01 `5379245`. Gradle `:core-circuit:test :core-digital:test testDebugUnitTest` with mandatory host JNI, 369 distinct tests PASS including 12 JNI, zero failures/errors/skips. Android runtime NOT RUN.
 
 ## A — Shared model and connectivity (R-A)
 
-Current scope: core-circuit defines basic model references and pins/metadata, but lacks full ratings, subcircuit definitions and shared editor storage; a5bb220, E1.
+Current scope: core-circuit supports definition and instance metadata, typed subcircuit interfaces, bounded validation and shared wiring snapshots. Editor migration, mixed-signal execution and subcircuit compilation remain separate (M-04, G-02, D-07).
 
 - [x] **A-01** · `P0 / DONE` · After: —. **Independent core-circuit model, typed SI parameters, arbitrary pin maps, stable definitions/instances/nodes and versioned catalog.** Acceptance: Pure JVM model/compiler tests pass; no Android dependency. Evidence: a5bb220; E1.
 - [x] **A-02** · `P0 / DONE` · After: A-01. **UI and SPICE numeric parsing/formatting distinction (M/MEG), locale and finite bounded values.** Acceptance: Parser/compiler regressions exercise suffixes and invalid/extreme input. Evidence: a5bb220; E1.
-- [x] **A-03** · `P0 / DONE` · After: A-01. **AD-200 analog adapter for supported analog nodes and deterministic row/wire/wiper connectivity.** Acceptance: Adapter/compiler regressions pass; unsupported digital chips rejected, not dropped; extended rail/console coverage remains A-07. Evidence: a5bb220; E1.
-- [ ] **A-04** · `P0 / PARTIAL` · After: A-01. **Complete definition metadata: description, category, pin functions/polarity, SI ranges, rendering, digital/SPICE mappings, version and ratings/analyses.** Acceptance: Every exposed catalog definition validates metadata and pinout, with tests.
-- [ ] **A-05** · `P0 / PARTIAL` · After: A-04. **Complete instance metadata: reference, model reference, arbitrary pins, physical and schematic positions/sockets/rotation.** Acceptance: Model-level round-trip/mutation tests preserve stable IDs and mapping (persistent project integration is M-01).
-- [ ] **A-06** · `P0 / PARTIAL` · After: A-01. **Typed subcircuit definitions and model references, version/provenance and pin interfaces.** Acceptance: Validate reference existence, unique IDs, mapping and recursion bounds.
-- [ ] **A-07** · `P0 / PARTIAL` · After: A-03,A-05. **Extend topology to shared analog/digital editor model, all console connections, wires, rails, floats and explicit ground.** Acceptance: Topology tests for AD-200 + general boards; unsupported elements produce diagnostics, no silent loss.
+- [x] **A-03** · `P0 / DONE` · After: A-01. **AD-200 analog adapter for supported analog nodes and deterministic row/wire/wiper connectivity.** Acceptance: Adapter/compiler regressions pass; unsupported digital chips rejected, not dropped; extended rail/console coverage in A-07. Evidence: a5bb220; E1.
+- [x] **A-04** · `P0 / DONE` · After: A-01. **Complete definition metadata: description, category, pin functions/polarity, SI ranges, rendering, digital/SPICE mappings, version and ratings/analyses.** Acceptance: Every exposed catalog definition validates metadata and pinout, with tests. Evidence: E5.
+- [x] **A-05** · `P0 / DONE` · After: A-04. **Complete instance metadata: reference, model reference, arbitrary pins, physical and schematic positions/sockets/rotation.** Acceptance: Model-level round-trip/mutation tests preserve stable IDs and mapping (persistent project integration is M-01). Evidence: E5.
+- [x] **A-06** · `P0 / DONE` · After: A-01. **Typed subcircuit definitions and model references, version/provenance and pin interfaces.** Acceptance: Validate reference existence, unique IDs, mapping and recursion bounds. Evidence: E5.
+- [x] **A-07** · `P0 / DONE` · After: A-03,A-05. **Extend topology to shared analog/digital editor model, all console connections, wires, rails, floats and explicit ground.** Acceptance: Topology tests for AD-200 + general boards; unsupported elements produce diagnostics, no silent loss. Evidence: E5 (wiring only, no mixed-signal execution).
 - [x] **A-08** · `P0 / DONE` · After: A-01. **Validate duplicate IDs, source short/ideal independent voltage-source loops and bounded numeric input.** Acceptance: Compiler tests include equal-voltage loops and finite-series-resistance allowed case. Evidence: f4f0e53; E1.
 
 ## B — Native ngspice/JNI (R-B)
@@ -186,9 +185,9 @@ Current scope: compiler validation for source loops and floating topology; educa
 
 ## M — Persistence (R-M)
 
-Current scope: validated legacy v1–3 formats and atomic bounded saves; shared CircuitModel serialization not implemented. See [project format](project-format.md), 3662e32, E1.
+Current scope: validated legacy v1–3 formats and atomic bounded saves; shared CircuitModel v1 codec available independently of editor storage. See [project format](project-format.md), 3662e32, E1.
 
-- [ ] **M-01** · `P0 / TODO` · After: A-05,A-06. **Versioned shared electrical project schema for IDs, pins, params, model refs, layouts and nodes.** Acceptance: Round trip shared model; legacy active project remains intact.
+- [x] **M-01** · `P0 / DONE` · After: A-05,A-06. **Versioned shared electrical project schema for IDs, pins, params, model refs, layouts and nodes.** Acceptance: Round trip shared model; legacy active project remains intact. Evidence: E5.
 - [x] **M-02** · `P0 / DONE` · After: —. **Legacy JSON/LLCB v1–3 validation and bounded share decode, failed import cannot clear active circuit.** Acceptance: Persistence regressions and malformed inputs passed. Evidence: a7c32ad; E1.
 - [x] **M-03** · `P0 / DONE` · After: M-02. **Bounded UTF-8 file import and atomic same-directory project/draft replacement.** Acceptance: IO regressions verify bounded reads and no unsafe fallback. Evidence: 3662e32; E1.
 - [ ] **M-04** · `P0 / TODO` · After: M-01,M-02. **Migrate old JSON and LLCB/LOGIC (including v3) to shared schema, preserve stable IDs and values.** Acceptance: Fixtures each supported version, reject lossy export and unknown versions.

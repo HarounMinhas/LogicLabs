@@ -6,6 +6,12 @@ not a statement that all gates pass. See [development status](development-status
 Checked gates below are historical evidence for the last verified code revision;
 reopen any affected gate after relevant code changes.
 
+Latest local verification at `5379245` (2026-12-26) covers 369 tests including
+12 host JNI references, lint (62 warnings), both native targets and both debug
+APKs. See [development status](development-status.md) for hashes and validation.
+The shared model codec is independent of the legacy editor. Migration, device
+runtime and release readiness remain open.
+
 - [x] Full current Gradle JVM and Android unit suite, with mandatory host JNI.
 - [x] Current lint, debug APK and instrumentation APK build (warnings remain).
 - [x] Rebuild ngspice 47 and JNI for arm64-v8a and x86_64 from checked source.

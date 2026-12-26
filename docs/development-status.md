@@ -342,3 +342,71 @@ blocked on a supported Android runtime. Keep PR #1 draft, workflow_dispatch-only
 [skip ci], never dispatch Actions and preserve main. Use the master register
 for completion evidence; append exact verified code/commit, tests and blockers
 each session. This documentation commit is not a new verification of the APK.
+
+## 2026-12-26 — shared model, wiring and project payload
+
+Verified production code `5379245db35e2851335f009f42fca6ba4ec1e365` on
+`feature/electronics-simulator`, from remote `f17c76f64db780c5641f74a22465b1252365d933`.
+The following checklist commit is documentation only.
+The Cloud Git push returned 403. The owner connector staged identical code trees
+with new commit IDs. Verified code tree `aaa0b9c245903cdaa91a7e99385fa75ba96c8117`
+matches local build commit `a8d286eebce42c59af75a49415e60026e59d5fcd`.
+
+- A-04/A-05 (56d1ccf) — CircuitModel, ComponentCatalog and compiler metadata,
+  SI transconductance, optional ratings, independent physical/schematic placements.
+  No invented ratings or digital capabilities for generic analog parts.
+- A-06 (a51fc1a) — CircuitValidation and shared compiler checks. Typed local
+  subcircuits have versioned references and bounded acyclic interfaces. Libraries
+  cannot reach native execution (D-07 pending).
+- A-07 (f8f5255) — CircuitTopology, Ad200CircuitAdapter and compiler share wire
+  continuity. Wiring snapshots include digital packages and console terminals.
+  SPICE rejects unsupported terminals and ICs. No co-simulation claim.
+- M-01 (5379245) — core-data dependency and CircuitProjectCodec, bounded LLCP v1
+  payload separate from legacy storage. See project format, component library,
+  architecture and the five new/extended test files in the commits above.
+
+### Local verification
+
+Linux x86_64, Temurin 17.0.21.1, Gradle 8.14, Kotlin 2.0.21, SDK 35,
+build-tools 34/35 and NDK 27.2.12479018. Wrapper distribution connection
+failed, then Android SDK was absent. Recovered with verified Gradle distribution,
+SDK/NDK archives and environment HTTPS proxy. Initial standalone JUnit discovery
+found zero tests due to missing jar on PATH (discarded). Explicit JDK jar tool
+and Kotlin/JUnit fallback passed 40 then 44 tests, superseded by Gradle.
+
+```sh
+export JAVA_HOME=/tmp/ll/jdk ANDROID_HOME=/tmp/ll/sdk
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+bash core-spice/scripts/build-ngspice.sh host
+export LOGICLABS_HOST_JNI="$PWD/core-spice/.native-build/host-jni"
+bash core-spice/scripts/build-ngspice.sh android
+/tmp/ll/gradle-8.14/bin/gradle --no-daemon --max-workers=3 -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts :core-circuit:test :core-bridge:testDebugUnitTest :core-spice:testDebugUnitTest
+/tmp/ll/gradle-8.14/bin/gradle --no-daemon --max-workers=3 -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts :core-circuit:test :core-digital:test testDebugUnitTest :app:assembleDebug lintDebug :app:assembleDebugAndroidTest
+python3 scripts/check-backlog.py
+```
+
+- PASS pinned ngspice 47 SHA-256, host JNI and both Android ABIs.
+  PASS integrated Gradle build (297 executed, 160 up-to-date). JUnit XML:
+  369 distinct tests, 0 failures/errors/skips including 12 mandatory JNI.
+  Final build reused unchanged focused circuit/bridge/JNI test outputs.
+  Analytical checks include divider 5 V ±1e-8 V, RC at τ ±0.015 V,
+  RL at τ ±0.0002 A, AC cutoff magnitude ±0.002. Lint XML across 9 reports:
+  0 errors, 62 warnings (45 app), 11 informational. No findings in changed files.
+- PASS both APKs: `unzip -tq`, `apksigner verify --verbose` (v2 debug),
+  `zipalign -c -P 16 4`, `aapt dump badging` (com.logiclabs.app 1.1.2/4,
+  min 26, target 35, no INTERNET). AGP packaged unstripped libraries.
+  Compared three packaged license/author assets with source via `cmp`.
+  `readelf -h -lW -d --dyn-syms` on extracted SPICE libraries confirmed six
+  ELF files, expected machines, SONAME/NEEDED closure, 0x4000 LOAD alignment
+  and six JNI exports per bridge. No new vendor assets, production signing
+  or release. Distribution review and isolation remain open.
+- SHA-256 debug `a3aa44dac1cb3769cbe33fb0c116368d347e07881dea09c96719ac5e1e3311a6`,
+  instrumentation `787f99a78b856772d7a190da49445945b285d7e28961d693670eddee55b85ec5`.
+- NOT RUN connected tests. Initial sandbox ADB listener denied, then
+  `adb devices` succeeded with no attached devices. Resume B-09/S-04–06
+  on a supported runtime. PASS backlog structure (150 tasks, 33 DONE).
+- T-04 preflight: draft PR #1 open, main `78b6bca1512002d58c6d95278a18617ddbb05c30`
+  without workflows, feature dispatch-only, four historical runs. No dispatch.
+  Next M-04: preserve legacy digital, switch, wire and console state before
+  migrating fixtures. Do not persist a lossy SPICE projection. Independent
+  B-04/B-06/B-07 and C-03/C-05 remain open.
