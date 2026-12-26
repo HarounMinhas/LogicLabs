@@ -20,19 +20,16 @@ object SpiceNetlistCompiler {
     const val MAX_COMPONENTS = 512
     const val MAX_NODES = 1024
     const val MAX_SAMPLES = 100_000
-    private val referenceSyntax = Regex("[A-Za-z][A-Za-z0-9_]{0,30}")
     private fun number(x: Double) = EngineeringUnits.spice(x)
 
     fun compile(circuit: CircuitModel, analysis: AnalysisRequest): SpiceNetlist {
-        require(circuit.components.isNotEmpty() && circuit.components.size <= MAX_COMPONENTS) { "Component limit or empty circuit" }
-        require(circuit.nodes.size in 1..MAX_NODES && circuit.connections.size <= 8192) { "Node or connection limit" }
+        require(circuit.subcircuits.isEmpty()) {
+            "Subcircuit compilation is not supported"
+        }
+        circuit.validateStructure()
+        require(circuit.components.isNotEmpty()) { "Empty circuit" }
         val nodes = circuit.nodes.map { it.id }
-        require(nodes.all { it.isNotBlank() && it.length <= 128 } && nodes.toSet().size == nodes.size) { "Invalid or duplicate node ID" }
-        val nodeSet = nodes.toSet()
-        require(circuit.ground in nodeSet) { "Explicit reference ground required" }
-        require(circuit.components.map { it.id }.toSet().size == circuit.components.size) { "Duplicate component ID" }
-        require(circuit.components.all { it.id.isNotBlank() && it.id.length <= 128 && referenceSyntax.matches(it.reference) }) { "Invalid component ID/reference" }
-        require(circuit.components.map { it.reference.lowercase(Locale.ROOT) }.toSet().size == circuit.components.size) { "Duplicate reference" }
+        require(circuit.ground != null) { "Explicit reference ground required" }
 
         // Union by lexicographically least ID, independent of wire order.
         val parent = nodes.associateWith { it }.toMutableMap()
@@ -42,13 +39,11 @@ object SpiceNetlistCompiler {
             return n
         }
         for (c in circuit.connections) {
-            require(c.first in nodeSet && c.second in nodeSet) { "Connection points to unknown node" }
             val a = root(c.first); val b = root(c.second)
             if (a != b) parent[maxOf(a, b)] = minOf(a, b)
         }
         val ground = root(requireNotNull(circuit.ground))
         val used = circuit.components.flatMap { it.pins.values }.toSet()
-        require(used.all { it in nodeSet }) { "Unknown component node" }
         val roots = used.map { root(it) }.toSet()
         require(ground in roots) { "Ground is not connected to a component" }
         val names = (roots - ground).sorted().mapIndexed { i, n -> n to "n${i + 1}" }.toMap() + (ground to "0")
@@ -72,15 +67,7 @@ object SpiceNetlistCompiler {
         for ((index, instance) in circuit.components.sortedWith(compareBy({ it.reference.lowercase(Locale.ROOT) }, { it.id })).withIndex()) {
             val def = requireNotNull(ComponentCatalog.find(instance.typeId)) { "Unsupported component: ${instance.typeId}" }
             require(analysis.kind in def.analyses) { "Unsupported analysis for ${instance.reference}" }
-            require(instance.pins.keys == def.pins.map { it.id }.toSet()) { "Invalid pin mapping for ${instance.reference}" }
-            val known = def.parameters.associateBy { it.id }
-            require(instance.parameters.keys.all { it in known }) { "Unknown parameter for ${instance.reference}" }
-            val params = known.mapValues { (id, p) ->
-                (instance.parameters[id] ?: p.default).also {
-                    require(it.isFinite() && it in p.minimum..p.maximum) { "Invalid ${instance.reference}.$id" }
-                }
-            }
-            fun p(id: String) = params.getValue(id)
+            fun p(id: String) = instance.parameters[id] ?: def.parameters.first { it.id == id }.default
             fun f(id: String) = number(p(id))
             val pins = def.pins.map { mappedNodes.getValue(instance.pins.getValue(it.id)) }
             val joined = pins.joinToString(" ")
@@ -91,12 +78,9 @@ object SpiceNetlistCompiler {
             // Connectivity warning is topological, not a DC path/convergence guarantee.
             for (r in connected) adjacency.getValue(r).addAll(connected)
             val model = def.modelId
-            require(instance.model == null || (instance.model.id == model && instance.model.version == def.modelVersion)) {
-                "External or mismatched model not supported"
-            }
             if (model != null) models.add(model)
             if (def.spiceKind in setOf(SpiceKind.VOLTAGE, SpiceKind.SINE, SpiceKind.PULSE, SpiceKind.VCVS)) {
-                val resistance = params["seriesResistance"] ?: 0.0
+                val resistance = instance.parameters["seriesResistance"] ?: 0.0
                 require(a != b || resistance > 0) { "Shorted ideal voltage source: ${instance.reference}" }
                 if (def.spiceKind != SpiceKind.VCVS && resistance == 0.0) {
                     val ra = sourceRoot(a); val rb = sourceRoot(b)

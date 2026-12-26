@@ -67,7 +67,8 @@ data class ComponentDefinition(
         require(parameters.distinctBy { it.id }.size == parameters.size)
     }
 }
-data class ModelReference(val id: String, val version: Int = 1)
+enum class ModelOrigin { BUILT_IN, PROJECT, IMPORTED }
+data class ModelReference(val id: String, val version: Int = 1, val origin: ModelOrigin = ModelOrigin.BUILT_IN)
 
 data class ComponentInstance(
     val id: String,
@@ -90,7 +91,8 @@ data class CircuitModel(
     val nodes: List<ElectricalNode>,
     val connections: List<CircuitConnection>,
     val components: List<ComponentInstance>,
-    val ground: String?
+    val ground: String?,
+    val subcircuits: List<SubcircuitDefinition> = emptyList()
 )
 
 object EngineeringUnits {

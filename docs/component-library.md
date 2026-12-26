@@ -28,3 +28,14 @@ solver parameter range as a physical rating.
 An instance keeps separate optional breadboard and schematic coordinates and
 rotations. Socket indexes are nonnegative and keyed by electrical pin ID.
 View changes preserve the electrical node map. Project serialization remains M-01.
+
+## Subcircuit boundaries
+
+A root circuit may hold up to 64 definitions. Each exposes 1–128 named ports
+in order, bound to nodes in its own local circuit. Instances use type
+`subcircuit` with an exact ID, version and origin (project or imported).
+IDs are unique within each scope. Built-in models have a separate origin.
+`CircuitModel.validateStructure()` checks all scopes, including unused definitions,
+rejects cycles and limits nesting to 16 definitions without expanding them.
+The origin records provenance only and grants no execution privileges. SPICE
+compilation rejects libraries until D-07 implements vetted, bounded expansion.
