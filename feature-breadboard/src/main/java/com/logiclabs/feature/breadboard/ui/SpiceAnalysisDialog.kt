@@ -37,7 +37,7 @@ internal fun SimulationResult.Failure.displayMessage(): String {
         FailureKind.CONVERGENCE -> "Solver did not converge"
         FailureKind.LIMIT -> "Resource limit reached"
         FailureKind.CANCELLED -> "Analysis cancelled"
-        FailureKind.ENGINE_ERROR -> "Native solver error"
+        FailureKind.ENGINE_ERROR -> "Solver error"
     }
     return if (title == message) title else "$title — $message"
 }

@@ -46,8 +46,14 @@ private fun fmt(value: Double?, unit: String) =
 
 @Composable
 internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, onDismiss: () -> Unit,
-                            onPick: (ComponentChoice) -> Unit, renderVersion: Int, simulationEngine: SimulationEngine?) {
+                            onPick: (ComponentChoice) -> Unit, renderVersion: Int, simulationEngine: SimulationEngine?,
+                            educationalEngine: SimulationEngine?, digitalEngine: SimulationEngine?) {
     var showSpice by remember { mutableStateOf(false) }
+    var snapshotEngine by remember { mutableStateOf<SimulationEngine?>(null) }
+    snapshotEngine?.let { engine ->
+        SnapshotAnalysisDialog(circuit, engine) { snapshotEngine = null }
+        return
+    }
     if (showSpice && simulationEngine != null) {
         SpiceAnalysisDialog(circuit, simulationEngine) { showSpice = false }
         return
@@ -167,6 +173,8 @@ internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, o
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                 HorizontalDivider()
                 TextButton(enabled = simulationEngine != null, onClick = { showSpice = true }) { Text("Run SPICE analysis") }
+                TextButton(enabled = educationalEngine != null, onClick = { snapshotEngine = educationalEngine }) { Text("Educational transient") }
+                TextButton(enabled = digitalEngine != null, onClick = { snapshotEngine = digitalEngine }) { Text("Digital steps") }
                 Text("Voltmeter (A − B)", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(meterA, { meterA = it }, label = { Text("Red probe socket (0–2047)") })
                 OutlinedTextField(meterB, { meterB = it }, label = { Text("Black probe socket (0–2047)") })

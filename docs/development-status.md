@@ -710,3 +710,25 @@ unchanged.
   and release gates unchanged. Resume C-03 ownership/selection while preserving
   the live bench, then C-04 and remaining C-05 editor integration. No GitHub
   update or Actions run initiated in this session.
+
+## 2026-12-27 — C-03 explicit snapshot engine ownership
+
+- Based on `a484365820cf24e1266873a89f20ab9cf505ce55`. The app owns
+  educational and digital adapters; the component panel offers explicit snapshot
+  analyses through separate controllers. Each copies the current project into a
+  fresh unstepped board, labels approximation and digital time limits, and closes
+  the controller on disposal. The live digital bench remains separate. Generic
+  engine failures no longer incorrectly identify every solver as native.
+- PASS Android SDK preflight using `/workspace/android-sdk`; PASS targeted offline
+  Gradle `:feature-breadboard:compileDebugKotlin :app:compileDebugKotlin
+  :feature-breadboard:testDebugUnitTest --tests '*AnalysisStatusTest'` with
+  writable `ANDROID_USER_HOME`: two UI status unit tests, zero failures/skips.
+  First compile attempt failed because the default Android settings directory was
+  read-only; the configured retry passed. These checks do not establish device
+  behavior or integration/release readiness.
+- PASS focused JVM Gradle `-p jvm-build :jvm-data:test --tests '*DigitalSimulationEngineTest' --tests '*EducationalSimulationEngineTest' :core-circuit:test --tests '*SimulationControllerTest'`: 15 tests, zero failures/errors/skips (JUnit XML). Offline attempt lacked cached Gson; proxy and system trust store retry passed.
+- C-03 and C-04 remain PARTIAL. C-05 editor invalidation and debounce remain
+  unimplemented. Android runtime, full regression, native/APK, security, license
+  and release gates NOT RUN. The previously documented remote push denial remains;
+  no push or Actions run was attempted. Next: validate snapshot UI/lifecycle on a
+  device and integrate editor-driven result invalidation/debounce.

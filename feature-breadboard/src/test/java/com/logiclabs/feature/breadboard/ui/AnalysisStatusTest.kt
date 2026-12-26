@@ -11,7 +11,7 @@ class AnalysisStatusTest {
         }
         assertEquals(FailureKind.entries.size, messages.toSet().size)
         assertTrue(messages.all { it.endsWith(" — detail") })
-        assertTrue("Native solver error — detail" in messages)
+        assertTrue("Solver error — detail" in messages)
         assertTrue("Solver unavailable — detail" in messages)
         assertTrue("Solver did not converge — detail" in messages)
         assertTrue("Resource limit reached — detail" in messages)

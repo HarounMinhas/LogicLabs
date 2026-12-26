@@ -80,7 +80,9 @@ fun BreadboardCanvas(
     onToggleWireMode: (() -> Unit)? = null,
     onSocketSelected: ((Int) -> Unit)? = null,
     onCircuitChanged: (() -> Unit)? = null,
-    simulationEngine: SimulationEngine? = null
+    simulationEngine: SimulationEngine? = null,
+    educationalEngine: SimulationEngine? = null,
+    digitalEngine: SimulationEngine? = null
 ) {
     var showComponents by remember { mutableStateOf(false) }
     var placement by remember { mutableStateOf<ComponentChoice?>(null) }
@@ -248,7 +250,7 @@ fun BreadboardCanvas(
                 secondSocket = null
                 placementError = ""
                 showComponents = false
-            }, renderVersion, simulationEngine)
+            }, renderVersion, simulationEngine, educationalEngine, digitalEngine)
             if (placement != null) {
                 Box(Modifier.fillMaxSize().pointerInput(placement) {
                     detectTapGestures { point ->

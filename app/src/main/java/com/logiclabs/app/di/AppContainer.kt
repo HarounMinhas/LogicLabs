@@ -4,6 +4,8 @@ import android.content.Context
 import com.logiclabs.core.circuit.SimulationEngine
 import com.logiclabs.core.spice.IsolatedSpiceEngine
 import com.logiclabs.core.data.persistence.ProjectsRepository
+import com.logiclabs.core.data.persistence.EducationalSimulationEngine
+import com.logiclabs.core.data.persistence.DigitalSimulationEngine
 import com.logiclabs.core.data.progress.ProgressRepository
 import com.logiclabs.core.data.session.SessionRepository
 import com.logiclabs.core.data.settings.SettingsRepository
@@ -20,5 +22,7 @@ class AppContainer(context: Context) {
     val session: SessionRepository = SessionRepository(context)
     val progress: ProgressRepository = ProgressRepository(context)
     val spiceEngine: SimulationEngine by lazy { IsolatedSpiceEngine(context) }
+    val educationalEngine: SimulationEngine by lazy { EducationalSimulationEngine() }
+    val digitalEngine: SimulationEngine by lazy { DigitalSimulationEngine() }
     val projects: ProjectsRepository = ProjectsRepository(context)
 }

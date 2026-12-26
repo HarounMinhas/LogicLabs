@@ -1,0 +1,99 @@
+package com.logiclabs.feature.breadboard.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import com.logiclabs.core.circuit.*
+import com.logiclabs.core.data.persistence.LegacyProjectMigration
+import com.logiclabs.core.data.persistence.ProjectPersistence
+import kotlinx.coroutines.*
+
+/** Runs an explicitly selected engine against a fresh snapshot, never the live bench. */
+@Composable
+internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val controller = remember(scope, engine) { SimulationController(scope, listOf(engine)) }
+    DisposableEffect(controller) {
+        onDispose {
+            controller.requestClose()
+            CoroutineScope(Dispatchers.Default).launch { controller.close() }
+        }
+    }
+    val digital = AnalysisKind.DIGITAL_STEPS in engine.capabilities.analyses
+    val status by controller.status.collectAsState()
+    var count by remember { mutableStateOf(if (digital) "10" else "100") }
+    var step by remember { mutableStateOf("0.001") }
+    var preparing by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showResult by remember { mutableStateOf(false) }
+    val running = preparing || status == SimulationStatus.Running
+    var selected by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (digital) "Digital snapshot" else "Educational transient snapshot") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (digital) "Fresh unstepped board; evaluations have no physical duration. Running clocks and analog parts are unsupported."
+                     else "Fresh unstepped board; fixed-step approximation with uncharged capacitors and no DC bias. Digital ICs are unsupported.")
+                OutlinedTextField(count, { count = it; showResult = false; error = null }, label = { Text(if (digital) "Evaluations (1–1000)" else "Steps (1–1000)") }, enabled = !running)
+                if (!digital) OutlinedTextField(step, { step = it; showResult = false; error = null }, label = { Text("Step (seconds)") }, enabled = !running)
+                if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (showResult) when (val current = status) {
+                    is SimulationStatus.Finished -> when (val result = current.result) {
+                        is SimulationResult.Failure -> Text(result.displayMessage(), color = MaterialTheme.colorScheme.error)
+                        is SimulationResult.Success -> {
+                            result.diagnostics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            val vector = result.vectors.firstOrNull { it.name == selected } ?: result.vectors.firstOrNull()
+                            var expanded by remember { mutableStateOf(false) }
+                            if (vector != null && vector.real.isNotEmpty()) {
+                                Box {
+                                    TextButton(onClick = { expanded = true }) { Text(vector.name) }
+                                    DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                                        result.vectors.forEach { signal ->
+                                            DropdownMenuItem(text = { Text(signal.name) }, onClick = { selected = signal.name; expanded = false })
+                                        }
+                                    }
+                                }
+                                Text("${vector.real.size} samples · last ${vector.real.last()}")
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !running && engine.isAvailable, onClick = {
+                error = null
+                selected = null
+                scope.launch {
+                    preparing = true
+                    try {
+                        controller.invalidate()
+                        showResult = true
+                        val n = count.toIntOrNull() ?: throw IllegalArgumentException("Enter a whole number of steps")
+                        require(n in 1..1000) { "Steps must be in 1–1000" }
+                        val request = if (digital) AnalysisRequest.DigitalSteps(n) else {
+                            val dt = step.toDoubleOrNull() ?: throw IllegalArgumentException("Enter a step in seconds")
+                            require(dt.isFinite() && dt > 0 && (dt * n).isFinite()) { "Step must be finite and positive" }
+                            AnalysisRequest.Transient(dt, dt * n, dt, true)
+                        }
+                        val snapshot = ProjectPersistence.serialize(board)
+                        val model = withContext(Dispatchers.Default) { LegacyProjectMigration.migrate(snapshot) }
+                        if (!controller.start(model, request, engine) && controller.status.value !is SimulationStatus.Finished)
+                            error = "Unable to start analysis"
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { error = e.message ?: "Unable to prepare snapshot" }
+                    finally { preparing = false }
+                }
+            }) { Text("Run") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}

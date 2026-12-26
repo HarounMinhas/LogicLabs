@@ -52,6 +52,27 @@ class DigitalSimulationEngineTest {
         controller.close()
     }
 
+    @Test fun `explicit selection never substitutes another engine or mutates the live board`() = runBlocking {
+        val board = BreadboardCircuit().apply {
+            clockRunning = false
+            switches[0] = true
+            addWire(0, AD200Topology.TERM_SW0, id = "w")
+        }
+        val before = ProjectPersistence.serialize(board)
+        val model = LegacyProjectMigration.migrate(before)
+        val digital = DigitalSimulationEngine()
+        val educational = EducationalSimulationEngine()
+        val controller = SimulationController(this, listOf(digital, educational))
+        assertFalse(controller.start(model, AnalysisRequest.DigitalSteps(1), educational))
+        val failure = (controller.status.value as SimulationStatus.Finished).result as SimulationResult.Failure
+        assertEquals(FailureKind.NOT_SUPPORTED, failure.kind)
+        assertTrue(controller.start(model, AnalysisRequest.DigitalSteps(1), digital))
+        val result = (withTimeout(5000) { controller.status.first { it is SimulationStatus.Finished } } as SimulationStatus.Finished).result
+        assertTrue(result is SimulationResult.Success)
+        assertEquals(before, ProjectPersistence.serialize(board).copy(timestampMillis = before.timestampMillis))
+        controller.close()
+    }
+
     @Test fun `rejects timed clock and analog components`() = runBlocking {
         val engine = DigitalSimulationEngine()
         val board = BreadboardCircuit()

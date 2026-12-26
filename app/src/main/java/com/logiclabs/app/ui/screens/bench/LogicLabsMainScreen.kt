@@ -774,6 +774,8 @@ fun LogicLabsMainScreen(
                     BreadboardCanvas(
                         circuit = circuit,
                         simulationEngine = container.spiceEngine,
+                        educationalEngine = container.educationalEngine,
+                        digitalEngine = container.digitalEngine,
                         modifier = Modifier.fillMaxSize(),
                         activeWireColor = bench.activeWireColor,
                         defaultWireManhattan = settings.defaultRoutingManhattan,

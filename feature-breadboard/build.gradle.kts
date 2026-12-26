@@ -26,6 +26,7 @@ android {
 
 dependencies {
     implementation(project(":core-circuit"))
+    implementation(project(":core-data"))
     implementation(project(":core-digital"))
     implementation(project(":core-bridge"))
     implementation(project(":core-designsystem"))
