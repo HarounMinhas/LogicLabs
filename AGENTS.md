@@ -38,6 +38,16 @@ Choose independent, non-overlapping tasks; assign ownership and affected paths; 
 - Resolve minor ambiguities with documented reasonable assumptions; ask only essential questions. Match the user's language in messages; existing repository docs are English.
 - Stop once the actual task requirements are satisfied, or when bounded resources prevent further safe progress. Never sacrifice accuracy, essential completeness, safety, explicit requirements or verification for efficiency. Disclose material assumptions, limitations and uncertainties.
 
+## Resource-aware execution and interruption recovery
+
+- Before implementation, check only the capabilities needed for the selected task: pinned JDK/Gradle, SDK/NDK, writable caches, network if downloads are needed, and host/device availability. Prefer preconfigured persistent environments and verified caches; do not reinstall working tools or bypass TLS/checksums.
+- Classify failures as code, test, infrastructure or quota failures. Allow one diagnosed retry per unchanged infrastructure failure; record the blocker and switch to independent actionable work. Avoid busy-waiting and repeated polling.
+- Validate incrementally: L0 preflight; L1 targeted tests; L2 affected-module regression; L3 integration/build/native/lint; L4 release/device gates. Choose levels by risk and acceptance criteria, not convenience. All applicable mandatory gates remain required.
+- Prefer canonical Gradle tasks. Use standalone JVM validation only when necessary; document differences and avoid counting or rerunning identical tests without justification. Reuse evidence only when relevant inputs, environment and acceptance criteria are unchanged.
+- Persist coherent, targeted-test-validated increments early, before expensive additional validation, subject to all remote and CI safeguards. Reserve capacity for checkpoint, commit, synchronization and handover when budget information is available; do not rely on a quota warning.
+- Record task IDs, local and remote revisions, changed scope, exact test evidence, blockers and next executable action in the existing development-status log. On resume, reconcile local and remote state and preserve unpushed work; never reset or force-push to resolve divergence.
+- Keep context and documentation incremental; avoid duplicate backlogs, logs and agent instructions. Improve recurring process bottlenecks structurally without weakening security, acceptance criteria or repository constraints.
+
 ## Mandatory acceptance and safety
 
 See REQUIREMENTS.md for detailed scope and testing. Kotlin/Compose/NDK/JNI, one circuit model, dependency inversion, offline-only, deterministic SI calculations, explicit lifecycle/cancellation, bounded input/resources and no UI-thread simulation. Preserve AD-200, hneemann/Digital and legacy JSON/LLCB/LOGIC compatibility. New catalog/model features must be integrated and labeled accurately; generic models are not calibrated vendor models.
