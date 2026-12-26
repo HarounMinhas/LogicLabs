@@ -17,8 +17,7 @@ Provision trusted Android command-line tools in the cloud image and accept
 applicable SDK licenses through the environment owner before unattended setup.
 Configure persistent JAVA_HOME (JDK 17), ANDROID_HOME and GRADLE_USER_HOME
 in the cloud settings. Keep SDK and Gradle caches between sessions where supported.
-Do not cache credentials or disable TLS. Setup installs only missing packages;
-system packages require an authorized root Debian/Ubuntu setup phase.
+Do not cache credentials or disable TLS. Setup reuses a valid JDK 17 or installs the pinned, checksum-verified Temurin JDK in an agent-writable tools directory without privileged commands. Missing native utilities must already be installed.
 
 Run from repository root in the cloud setup phase:
 
@@ -26,7 +25,7 @@ Run from repository root in the cloud setup phase:
 bash scripts/setup-cloud.sh native
 ```
 
-Use android for Android-only work or jvm for JDK-only provisioning. The root
+Use android for Android-only work or jvm for rootless JDK recovery. By default the JDK is installed in `/workspace/.logiclabs-tools/temurin-17.0.12` when `/workspace` is writable, otherwise under `$HOME/.logiclabs-tools`; `LOGICLABS_TOOLS_DIR` overrides the tools directory. Source `scripts/cloud-env.sh` to resolve the JDK and a writable Gradle cache in the current shell. The JDK archive hash is pinned after cross-checking the Adoptium API and official release checksum. The root
 Gradle configuration may still require an Android SDK for JVM tasks.
 Setup does not automatically accept licenses or download unverified tools.
 Environment exports inside scripts do not persist to later shells.

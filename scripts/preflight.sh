@@ -9,7 +9,7 @@ need() { if ! command -v "$1" >/dev/null; then echo "MISSING: $1" >&2; bad=1; fi
 check() { if ! test "$@"; then echo "MISSING: $*" >&2; bad=1; fi; }
 if [[ -n ${JAVA_HOME:-} ]]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 need java; need javac
-if ! java -version 2>&1 | grep -Eq 'version "17([."]|$)'; then echo "JDK 17 required" >&2; bad=1; fi
+if ! logiclabs_jdk17 "${JAVA_HOME:-/nonexistent}"; then echo "Complete JDK 17 required" >&2; bad=1; fi
 check -f gradlew
 check -f gradle/wrapper/gradle-wrapper.jar
 if [[ -z ${JAVA_HOME:-} ]]; then

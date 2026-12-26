@@ -596,3 +596,37 @@ integration remain missing; C-03 remains partial.
 - Next: provision project-supported JDK 17 and Gradle dependencies, run the
   focused test above and inspect JUnit XML; fix any failures before extending
   C-03 to educational/digital engines and lifecycle.
+
+## 2026-12-26 — rootless JVM recovery
+
+Based on `7c48b2d`. Rootless setup now reuses a complete JDK 17 or installs
+Temurin 17.0.12+7 into an agent-writable tools directory after checking the
+pinned SHA-256 against the official Adoptium API and release checksum.
+Cloud shell initialization repairs invalid JDK/cache settings. No privileged
+commands, production signing, license or release changes.
+
+- PASS as uid 1000: recovery from absent JDK with invalid JAVA_HOME and
+  unwritable GRADLE_USER_HOME; archive checksum, `java -version`,
+  `javac -version`, and `bash scripts/preflight.sh jvm`. Repeated
+  `bash scripts/setup-cloud.sh jvm` reused the installation without download.
+- C-03 remains PARTIAL. Initial focused JVM test could not download Gradle:
+  the Java process did not inherit the HTTP proxy; no test ran in that attempt.
+  Android/native/APK/device validation not run. Next: focused C-03 test using
+  the environment proxy and trusted system CA, then engine integration.
+
+## 2026-12-26 — C-03 focused verification
+
+Code `5ed14b0` (routing inherited from `3bd674b`): PASS isolated JVM
+`bash scripts/test-jvm.sh :core-circuit:test --tests '*SimulationControllerTest'`
+(5 tests, 0 failures/errors/skips), and `bash scripts/test-jvm.sh
+:core-digital:test --tests '*SimulationActorTest'` (2 tests, 0
+failures/errors/skips). Both used JDK 17.0.12, `/workspace/.gradle`, JVM
+proxy settings and the system Java CA store. These cover registered-engine
+routing and digital actor lifecycle, not end-to-end engine integration or the
+old Android bench. Educational/digital common-engine adapters remain missing;
+C-03 stays PARTIAL. Android/native/APK/device tests NOT RUN. Backlog structural
+check PASS 150 tasks. Next: implement explicit adapters and lifecycle with
+focused tests; integrate with the existing bench without approximation.
+
+The push of `5ed14b0` to feature/electronics-simulator was rejected HTTP 403;
+remote remains `7c48b2d` as last checked. No retry; access could not be verified.
