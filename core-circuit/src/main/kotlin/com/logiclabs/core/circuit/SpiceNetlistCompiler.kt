@@ -31,18 +31,9 @@ object SpiceNetlistCompiler {
         val nodes = circuit.nodes.map { it.id }
         require(circuit.ground != null) { "Explicit reference ground required" }
 
-        // Union by lexicographically least ID, independent of wire order.
-        val parent = nodes.associateWith { it }.toMutableMap()
-        fun root(id: String): String {
-            var n = id
-            while (parent.getValue(n) != n) n = parent.getValue(n)
-            return n
-        }
-        for (c in circuit.connections) {
-            val a = root(c.first); val b = root(c.second)
-            if (a != b) parent[maxOf(a, b)] = minOf(a, b)
-        }
-        val ground = root(requireNotNull(circuit.ground))
+        val nets = circuit.topology().resolveNets()
+        fun root(id: String) = nets.getValue(id)
+        val ground = root(circuit.ground)
         val used = circuit.components.flatMap { it.pins.values }.toSet()
         val roots = used.map { root(it) }.toSet()
         require(ground in roots) { "Ground is not connected to a component" }

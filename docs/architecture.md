@@ -6,8 +6,12 @@ nodes, arbitrary pin maps, instance/parameter definitions in SI, a versioned
 catalog, structured analyses, actual result vectors, engine capabilities and
 an explicit analysis controller. Model identifiers never become raw SPICE text.
 `:core-bridge` exposes an AD-200 adapter over the new model; the adapter reconstructs
-topology without mutating the editor. It refuses digital chips and unsupported
-console connections rather than dropping them. Closed legacy ideal switches
+topology without mutating the editor. Its wiring snapshot records component
+pin sockets (including rotated digital packages), active console connections,
+rails, column continuity and mirrored LED terminals. The shared
+`CircuitTopology.resolveNets()` assigns the least node ID to each connected
+group and retains isolated nodes. This describes wiring only. The analog
+projection rejects digital chips and non-power console terminals explicitly. Closed legacy ideal switches
 become connections. The console supply, when wired and enabled, is represented
 by 5 V and a 0.1 Ω series resistor. Generic SPICE diode/LED models differ from
 legacy piecewise-linear Vf/R settings and the adapter emits diagnostics.
