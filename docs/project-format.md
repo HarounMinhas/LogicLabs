@@ -8,16 +8,14 @@ The stabilization commit validates component types, IDs, numeric values and
 socket ranges before replacing the current circuit, bounds inflated binary
 sharecode size and rejects corrupt trailing data. The regression suite covers
 legacy and electronics round-trips. The shared electrical payload below is independent of the legacy editor.
-Analysis and instrument settings, results, external model files, repository
-integration and migration are still pending.
+Analysis and instrument settings, results, external model files, and default
+editor format changes are still pending.
 
-A later version must explicitly migrate both old formats; preserve stable IDs,
-node and pin mapping, SI values and model provenance; and reject exports that
-cannot faithfully include newer content. Project and draft writes now use a flushed same-directory temporary file and
+Project and draft writes now use a flushed same-directory temporary file and
 atomic replacement; unsupported atomic moves fail without an unsafe fallback.
 Temporary files are ignored in project listings. File and SAF imports have a
 16 MiB UTF-8 limit and prevalidate imported project contents. Full recovery,
-power-loss durability, shared-model migration and all-new-component round trips
+power-loss durability, editor adoption and all-new-component round trips
 remain release gates; Android filesystem runtime tests have not run.
 
 
@@ -46,3 +44,28 @@ truncation, trailing bytes and out-of-range counts. Payloads are limited to
 16 MiB, strings to 4096 bytes, maps to 128 entries, scopes to 1024 nodes,
 8192 connections and 512 instances. Library limits are documented in
 [component library](component-library.md).
+
+## Legacy migration (M-04)
+
+`LegacyProjectMigration` accepts JSON projects, raw LLCB records and compressed
+LOGIC text (versions 1–3). JSON IDs survive. LLCB stores no IDs or timestamp,
+so migration assigns stable zero-based ic-, wire- and part- identifiers within
+the project and timestamp zero. The editor project version is the normalized
+version returned by the existing binary reader. Old batteries default to ideal.
+
+LLCP v2 adds AD-200 layout data before the root scope. Ordinary electrical
+projects still write and read v1. The layout stores project metadata, console
+state, wire IDs and styles in connection order, and exact integer ohms/pF to
+preserve legacy Long precision alongside SI doubles. Nodes are socket IDs.
+Only explicit jumper wires are stored. Board continuity, switch state and
+console drive are resolved by the editor. Educational parts and digital ICs
+are qualified with `ad200.` and cannot go directly to SPICE. The root board
+limits match the legacy reader (255 ICs, 4096 parts, 65535 jumpers, 2048 sockets).
+The 16 MiB payload and string limits still apply. Incompatible or oversized
+projects fail migration without replacing the original.
+
+`ProjectsRepository.exportShared` migrates a saved board on the IO dispatcher.
+`importShared` requires lossless reverse conversion and saves a fresh project.
+Reverse conversion re-migrates the candidate and compares the entire model,
+rejecting unsupported edits such as schematic additions. This does not switch
+the default save format or add a new file picker.

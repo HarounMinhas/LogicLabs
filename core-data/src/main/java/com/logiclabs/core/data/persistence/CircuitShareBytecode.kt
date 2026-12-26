@@ -321,7 +321,11 @@ object CircuitShareBytecode {
             inflater.end()
         }
 
-        val uncompressed = decompBaos.toByteArray()
+        return decodePayload(decompBaos.toByteArray())
+    }
+
+    internal fun decodePayload(uncompressed: ByteArray): SerializedProject {
+        require(uncompressed.size <= 2_000_000) { "Share payload too large" }
         // Minimum header size: 4 (magic) + 1 (ver) + 1 (switches) + 1 (console) + 4 (clock) + 1 (chipCount) + 2 (wireCount) = 14 bytes
         if (uncompressed.size < 14) {
             throw IllegalArgumentException("Bytecode payload too short: ${uncompressed.size} bytes (minimum is 14)")

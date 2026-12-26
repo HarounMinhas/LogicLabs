@@ -31,7 +31,7 @@ fun CircuitModel.validateStructure() {
     for (definition in subcircuits) {
         val ref = definition.reference
         require(ref.id.validId() && ref.version > 0 && ref.origin != ModelOrigin.BUILT_IN) { "Invalid subcircuit reference" }
-        require(definition.name.isNotBlank() && definition.body.subcircuits.isEmpty()) { "Invalid or nested library" }
+        require(definition.name.isNotBlank() && definition.body.subcircuits.isEmpty() && definition.body.ad200 == null) { "Invalid or nested library" }
         require(definition.ports.size in 1..SubcircuitDefinition.MAX_PORTS) { "Invalid port count" }
         require(definition.ports.all { it.pin.id.validId() } &&
             definition.ports.distinctBy { it.pin.id }.size == definition.ports.size) { "Invalid or duplicate port" }
@@ -60,8 +60,15 @@ fun CircuitModel.validateStructure() {
 }
 
 private fun CircuitModel.validateScope(library: Map<String, SubcircuitDefinition>): Set<String> {
-    require(components.size <= SpiceNetlistCompiler.MAX_COMPONENTS) { "Component limit" }
-    require(nodes.size <= SpiceNetlistCompiler.MAX_NODES && connections.size <= 8192) { "Node or connection limit" }
+    ad200?.let { board ->
+        require(board.sourceVersion in 1..3 && board.switches.size <= 8)
+        require(board.clockFrequencyHz.isFinite() && board.clockFrequencyHz >= 0)
+        require(board.wires.size == connections.size && board.wires.distinctBy { it.id }.size == board.wires.size)
+        require(board.nominalIntegers.size <= 4096 && board.nominalIntegers.values.all { it > 0 })
+    }
+    require(components.size <= if (ad200 == null) SpiceNetlistCompiler.MAX_COMPONENTS else 4351) { "Component limit" }
+    require(if (ad200 == null) nodes.size <= SpiceNetlistCompiler.MAX_NODES && connections.size <= 8192
+        else nodes.size <= 2048 && connections.size <= 65535) { "Node or connection limit" }
     val ids = nodes.map { it.id }.toSet()
     require(ids.size == nodes.size && ids.all { it.validId() }) { "Invalid or duplicate node ID" }
     require(ground == null || ground in ids) { "Unknown ground node" }
@@ -73,7 +80,19 @@ private fun CircuitModel.validateScope(library: Map<String, SubcircuitDefinition
         require(referenceSyntax.matches(part.reference) && references.add(part.reference.lowercase(Locale.ROOT))) {
             "Invalid or duplicate reference"
         }
-        val expected = if (part.typeId == SubcircuitDefinition.TYPE_ID) {
+        val expected = if (ad200 != null && part.typeId.startsWith("ad200.")) {
+            require(part.pins.size in 1..128 && part.breadboardSockets.keys == part.pins.keys)
+            require(part.parameters.size <= 8 && part.parameters.values.all { it.isFinite() })
+            require(part.typeId in setOf("ad200.chip", "ad200.switch", "ad200.led", "ad200.diode",
+                "ad200.resistor", "ad200.capacitor", "ad200.potentiometer", "ad200.battery"))
+            if (part.typeId == "ad200.chip") {
+                require(part.model != null && part.model.origin == ModelOrigin.BUILT_IN && part.model.version == 1)
+                (1..part.pins.size).map { it.toString() }
+            } else {
+                require(part.model == null)
+                if (part.typeId == "ad200.potentiometer") listOf("a", "b", "w") else listOf("a", "b")
+            }
+        } else if (part.typeId == SubcircuitDefinition.TYPE_ID) {
             val ref = requireNotNull(part.model) { "Missing subcircuit reference" }
             val definition = requireNotNull(library[ref.id]) { "Unknown subcircuit" }
             require(definition.reference == ref) { "Mismatched subcircuit version or origin" }

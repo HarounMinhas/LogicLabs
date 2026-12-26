@@ -92,7 +92,8 @@ data class CircuitModel(
     val connections: List<CircuitConnection>,
     val components: List<ComponentInstance>,
     val ground: String?,
-    val subcircuits: List<SubcircuitDefinition> = emptyList()
+    val subcircuits: List<SubcircuitDefinition> = emptyList(),
+    val ad200: Ad200Layout? = null
 )
 
 object EngineeringUnits {
@@ -116,3 +117,13 @@ object EngineeringUnits {
         return if (value == 0.0) "0" else value.toString()
     }
 }
+
+/** AD-200 editor fields with no analogue in a flat SPICE netlist. Wire order matches connections. */
+data class WireStyle(val id: String, val color: String, val manhattan: Boolean)
+data class Ad200Layout(
+    val projectId: String, val title: String, val timestampMillis: Long, val activeLabId: String?,
+    val sourceVersion: Int, val switches: List<Boolean>, val masterPower: Boolean,
+    val clockFrequencyHz: Double, val clockRunning: Boolean, val wires: List<WireStyle>,
+    /** Exact integer ohms/pF for lossless conversion of legacy Long values to and from SI doubles. */
+    val nominalIntegers: Map<String, Long>
+)

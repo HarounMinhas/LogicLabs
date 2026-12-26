@@ -11,6 +11,7 @@ import java.nio.charset.CharacterCodingException
 object CircuitProjectCodec {
     private const val MAGIC = 0x4c4c4350 // LLCP
     private const val VERSION = 1
+    private const val BOARD_VERSION = 2
     private const val MAX_BYTES = 16 * 1024 * 1024
     private const val MAX_TEXT_BYTES = 4096
 
@@ -28,7 +29,8 @@ object CircuitProjectCodec {
         }
         val out = DataOutputStream(buffer)
         out.writeInt(MAGIC)
-        out.writeInt(VERSION)
+        out.writeInt(if (circuit.ad200 == null) VERSION else BOARD_VERSION)
+        circuit.ad200?.let { out.layout(it) }
         out.scope(circuit)
         out.writeInt(circuit.subcircuits.size)
         for (def in circuit.subcircuits) {
@@ -51,8 +53,13 @@ object CircuitProjectCodec {
         require(bytes.size <= MAX_BYTES) { "Project too large" }
         val input = DataInputStream(bytes.inputStream())
         try {
-            require(input.readInt() == MAGIC && input.readInt() == VERSION) { "Unknown project format or version" }
-            val root = input.scope()
+            require(input.readInt() == MAGIC) { "Unknown project format" }
+            val layout = when (input.readInt()) {
+                VERSION -> null
+                BOARD_VERSION -> input.layout()
+                else -> throw IllegalArgumentException("Unknown project version")
+            }
+            val root = input.scope(layout)
             val library = List(input.count(SubcircuitDefinition.MAX_DEFINITIONS)) {
                 val ref = input.reference()
                 val name = input.text()
@@ -90,15 +97,51 @@ object CircuitProjectCodec {
         }
     }
 
-    private fun DataInputStream.scope(): CircuitModel {
-        val nodes = List(count(SpiceNetlistCompiler.MAX_NODES)) { ElectricalNode(text(), text()) }
-        val wires = List(count(8192)) { CircuitConnection(text(), text()) }
+    private fun DataOutputStream.layout(board: Ad200Layout) {
+        text(board.projectId)
+        text(board.title)
+        writeLong(board.timestampMillis)
+        optional(board.activeLabId) { text(it) }
+        writeInt(board.sourceVersion)
+        writeInt(board.switches.size)
+        board.switches.forEach { writeBoolean(it) }
+        writeBoolean(board.masterPower)
+        writeDouble(board.clockFrequencyHz)
+        writeBoolean(board.clockRunning)
+        writeInt(board.wires.size)
+        for (wire in board.wires) {
+            text(wire.id)
+            text(wire.color)
+            writeBoolean(wire.manhattan)
+        }
+        writeInt(board.nominalIntegers.size)
+        for ((key, value) in board.nominalIntegers.toSortedMap()) {
+            text(key)
+            writeLong(value)
+        }
+    }
+
+    private fun DataInputStream.flag() = optional { true } ?: false
+
+    private fun DataInputStream.layout() = Ad200Layout(
+        text(), text(), readLong(), optional { text() }, readInt(), List(count(8)) { flag() },
+        flag(), readDouble(), flag(), List(count(65535)) { WireStyle(text(), text(), flag()) },
+        buildMap {
+            repeat(count(4096)) {
+                require(put(text(), readLong()) == null) { "Duplicate nominal value" }
+            }
+        }
+    )
+
+    private fun DataInputStream.scope(layout: Ad200Layout? = null): CircuitModel {
+        val nodes = List(count(if (layout == null) SpiceNetlistCompiler.MAX_NODES else 2048)) { ElectricalNode(text(), text()) }
+        val wires = List(count(if (layout == null) 8192 else 65535)) { CircuitConnection(text(), text()) }
         val ground = optional { text() }
-        val components = List(count(SpiceNetlistCompiler.MAX_COMPONENTS)) {
+        val components = List(count(if (layout == null) SpiceNetlistCompiler.MAX_COMPONENTS else 4351)) {
             ComponentInstance(text(), text(), text(), entries { text() }, entries { readDouble() },
                 entries { readInt() }, optional { position() }, optional { reference() }, optional { position() })
         }
-        return CircuitModel(nodes, wires, components, ground)
+        return CircuitModel(nodes, wires, components, ground, ad200 = layout)
     }
 
     private fun DataOutputStream.text(value: String) {

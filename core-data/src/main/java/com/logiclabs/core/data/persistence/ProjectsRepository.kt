@@ -163,6 +163,18 @@ class ProjectsRepository(context: Context) {
         return stored
     }
 
+    /** Migrate a stored board off the UI thread, without overwriting the legacy file. */
+    suspend fun exportShared(id: String): ByteArray? = withContext(Dispatchers.IO) {
+        val text = exportText(id) ?: return@withContext null
+        CircuitProjectCodec.encode(LegacyProjectMigration.importText(text))
+    }
+
+    /** Import only representable layouts into the legacy editor, always as a fresh project. */
+    suspend fun importShared(bytes: ByteArray): StoredProject = withContext(Dispatchers.IO) {
+        val project = LegacyProjectMigration.exportLegacy(CircuitProjectCodec.decode(bytes))
+        save(project.copy(id = ""))
+    }
+
     // -- Draft (autosave / crash recovery) -----------------------------------
 
     suspend fun saveDraft(project: SerializedProject) {

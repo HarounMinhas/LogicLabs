@@ -23,6 +23,7 @@ object SpiceNetlistCompiler {
     private fun number(x: Double) = EngineeringUnits.spice(x)
 
     fun compile(circuit: CircuitModel, analysis: AnalysisRequest): SpiceNetlist {
+        require(circuit.ad200 == null) { "AD-200 projects require an explicit simulation projection" }
         require(circuit.subcircuits.isEmpty()) {
             "Subcircuit compilation is not supported"
         }
