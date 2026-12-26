@@ -14,3 +14,17 @@ subcircuits, F/H/B/X elements and arbitrary behavioral expressions are not yet
 supported. No external model is silently accepted. The catalog is not yet the
 breadboard placement/persistence catalog; the existing seven legacy types remain
 available in the UI.
+
+## Shared model metadata
+
+Pin order is the electrical terminal order. Pin functions distinguish control,
+output, wiper and semiconductor terminals. Polarity describes the sign convention,
+including anode/cathode orientation. VCCS gain is in siemens. The four supported
+analyses describe participation, not which source can be swept or has AC drive.
+The analog catalog has no digital mapping. Absolute voltage, current and power
+ratings are unspecified for these ideal and generic definitions. Never use a
+solver parameter range as a physical rating.
+
+An instance keeps separate optional breadboard and schematic coordinates and
+rotations. Socket indexes are nonnegative and keyed by electrical pin ID.
+View changes preserve the electrical node map. Project serialization remains M-01.

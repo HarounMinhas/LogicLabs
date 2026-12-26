@@ -71,6 +71,7 @@ object SpiceNetlistCompiler {
 
         for ((index, instance) in circuit.components.sortedWith(compareBy({ it.reference.lowercase(Locale.ROOT) }, { it.id })).withIndex()) {
             val def = requireNotNull(ComponentCatalog.find(instance.typeId)) { "Unsupported component: ${instance.typeId}" }
+            require(analysis.kind in def.analyses) { "Unsupported analysis for ${instance.reference}" }
             require(instance.pins.keys == def.pins.map { it.id }.toSet()) { "Invalid pin mapping for ${instance.reference}" }
             val known = def.parameters.associateBy { it.id }
             require(instance.parameters.keys.all { it in known }) { "Unknown parameter for ${instance.reference}" }
