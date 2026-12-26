@@ -12,12 +12,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AnalysisKind { OPERATING_POINT, TRANSIENT, AC, DC_SWEEP, PARAMETER_SWEEP, NOISE, TEMPERATURE_SWEEP, MONTE_CARLO }
+enum class AnalysisKind { OPERATING_POINT, TRANSIENT, AC, DC_SWEEP, PARAMETER_SWEEP, NOISE, TEMPERATURE_SWEEP, MONTE_CARLO, DIGITAL_STEPS }
 enum class SweepScale { LINEAR, DECADE, OCTAVE }
 
 sealed interface AnalysisRequest {
     val kind: AnalysisKind
     data object OperatingPoint : AnalysisRequest { override val kind = AnalysisKind.OPERATING_POINT }
+    /** Discrete legacy engine evaluations; ticks have no implied physical duration. */
+    data class DigitalSteps(val ticks: Int) : AnalysisRequest { override val kind = AnalysisKind.DIGITAL_STEPS }
     data class Transient(val step: Double, val stop: Double, val maxStep: Double = step, val useInitialConditions: Boolean = false) : AnalysisRequest {
         override val kind = AnalysisKind.TRANSIENT
     }

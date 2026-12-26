@@ -37,3 +37,17 @@ result view and CSV use actual native samples. The shared controller waits
 for cancellation cleanup before another run. If a native session becomes
 unavailable, restart the process; no cancellation or runtime success claim
 is made without validation.
+
+
+### AD-200 analysis adapters (development)
+
+The shared engine contract exposes educational fixed-step transient and discrete
+AD-200 digital evaluations. The educational solver is approximate, starts
+capacitors uncharged, requires the request to skip DC bias, and reports samples
+from the first step relative to the AD-200 ground. Unknown voltages are omitted
+with diagnostics. Digital evaluations have no physical duration: level vectors
+encode LOW=0, HIGH=1, HIGH_Z=2, CONTENTION=3, UNPOWERED=4, BURNOUT=5.
+A running clock or analog components are rejected by the digital adapter; digital
+ICs are rejected by the educational adapter. Both require an exactly
+representable legacy layout and construct an isolated, unstepped board. These
+adapters are not yet integrated into the analysis UI or a mixed-signal scheduler.

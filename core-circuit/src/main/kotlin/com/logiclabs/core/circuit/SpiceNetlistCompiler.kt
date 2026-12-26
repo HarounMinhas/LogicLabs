@@ -126,6 +126,7 @@ object SpiceNetlistCompiler {
     }
 
     private fun analysisLine(request: AnalysisRequest, circuit: CircuitModel, names: Map<String, String>): String = when (request) {
+        is AnalysisRequest.DigitalSteps -> throw IllegalArgumentException("Digital steps are not SPICE analyses")
         AnalysisRequest.OperatingPoint -> ".op"
         is AnalysisRequest.Transient -> {
             require(listOf(request.step, request.stop, request.maxStep).all { it.isFinite() && it > 0 }) { "Invalid transient time" }

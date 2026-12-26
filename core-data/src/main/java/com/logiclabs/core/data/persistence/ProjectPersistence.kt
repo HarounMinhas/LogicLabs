@@ -147,7 +147,7 @@ object ProjectPersistence {
         for (p in project.components) CircuitShareBytecode.validateComponent(p)
     }
 
-    fun deserialize(project: SerializedProject, circuit: BreadboardCircuit) {
+    fun deserialize(project: SerializedProject, circuit: BreadboardCircuit, initializeSimulation: Boolean = true) {
         validate(project)
         circuit.clearAll()
         for (c in project.chips) {
@@ -184,6 +184,6 @@ object ProjectPersistence {
         circuit.masterPower = project.masterPower
         circuit.clockFrequencyHz = project.clockFrequencyHz
         circuit.clockRunning = project.clockRunning
-        circuit.step()
+        if (initializeSimulation) circuit.step() else circuit.rebuildNetlist()
     }
 }

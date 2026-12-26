@@ -106,6 +106,7 @@ class NgSpiceEngine : SimulationEngine {
         if (state != 1)
             return SimulationResult.Failure(FailureKind.CONVERGENCE, NativeSpice.diagnostics())
         val axis = when (request) {
+            is AnalysisRequest.DigitalSteps -> error("Digital steps cannot be compiled as SPICE")
             AnalysisRequest.OperatingPoint -> emptyList()
             is AnalysisRequest.Transient -> listOf("time")
             is AnalysisRequest.AcSweep -> listOf("frequency")

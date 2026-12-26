@@ -36,6 +36,7 @@ class IsolatedSpiceEngine internal constructor(
                     return@withLock SimulationResult.Failure(FailureKind.INVALID_INPUT, e.message ?: "Invalid circuit")
                 }
                 val axis = when (request) {
+                    is AnalysisRequest.DigitalSteps -> error("Digital steps cannot be compiled as SPICE")
                     AnalysisRequest.OperatingPoint -> emptyList()
                     is AnalysisRequest.Transient -> listOf("time")
                     is AnalysisRequest.AcSweep -> listOf("frequency")

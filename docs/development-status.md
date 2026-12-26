@@ -670,3 +670,26 @@ unchanged.
   access verification failed. Next: implement explicit educational/digital
   adapters with lossless model mapping, focused routing tests, and verify dialog
   lifecycle on Android when the SDK/runtime is available.
+
+
+## 2026-12-27 — C-03 adapter development increment
+
+- Base 28055a9; local development only. Added checked AD-200 mapping to fresh,
+  unstepped boards and explicit educational transient and digital step engines.
+  The educational adapter requires fixed steps and uncharged initial conditions,
+  labels its approximation and omits unavailable voltages with diagnostics.
+  Digital steps carry explicit level codes and no physical time; running clocks
+  and analog components are rejected. No implicit engine substitution.
+- Focused JVM build: `scripts/test-jvm.sh :jvm-data:test --tests
+  '*Ad200SimulationMappingTest' --tests '*EducationalSimulationEngineTest'
+  --tests '*DigitalSimulationEngineTest' :core-circuit:test --tests
+  '*SimulationControllerTest'` with environment proxy and system Java CA:
+  PASS, 16 tests, 0 failures/skips (9 adapter/mapping, 7 controller). Initial
+  fixture used a console socket for a passive and failed; corrected fixture passed.
+  JVM-only build uses canonical sources with dedicated module scripts. JDK was
+  provisioned by checksum-verified setup; Android SDK absent. Android compilation,
+  native/APK/device/security/license integration gates NOT RUN; earlier results
+  are not new evidence. No Actions or remote branch update initiated.
+- C-03 remains PARTIAL: integrate engine ownership and UI selection, add broader
+  digital and transient reference cases and run Android/integration gates. Next:
+  integrate adapters without changing the existing live digital bench.

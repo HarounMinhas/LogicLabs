@@ -21,3 +21,6 @@ project(":core-digital").projectDir = file("../core-digital")
 gradle.beforeProject {
     layout.buildDirectory.set(rootProject.layout.projectDirectory.dir("build/" + name))
 }
+include(":jvm-bridge", ":jvm-data")
+project(":jvm-bridge").projectDir = file("bridge")
+project(":jvm-data").projectDir = file("data")
