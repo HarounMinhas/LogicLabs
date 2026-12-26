@@ -7,7 +7,11 @@ Official [download](https://ngspice.sourceforge.io/download.html) and
 The API has been checked against this release's actual `sharedspice.h` and
 `sharedspice.c`. Desktop host JNI and Android builds use the same source patch.
 
-`:core-spice` links the generated ngspice shared library; JNI initializes one
+The app uses a [disposable native worker](adr-spice-isolation.md) for all
+analyses. It links the same pinned shared library. The following in-process
+JNI path remains available for independent native regression and device tests.
+
+JNI initializes one
 process-global session with startup files disabled, loads only generated netlist
 lines, starts `bg_run`, polls callbacks, copies real/complex vectors after the
 worker exits, and removes previous circuits/plots. All calls are serialized
@@ -77,5 +81,5 @@ point trips the limit and invalidates the run. The monotonic 30 s deadline
 is checked on load, data, join and copy, including the final result path.
 These are cooperative solver limits. A solver stuck before a callback, an
 internal allocation or a stalled native call is outside the copy budget.
-Hard solver-wide memory and wall-time guarantees remain open under B-07.
+The app enforces those limits in its separate worker.
 Do not enable raw imports or rely on in-process teardown after a fatal exit.

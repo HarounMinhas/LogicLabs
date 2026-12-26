@@ -32,7 +32,7 @@ Legacy board migration is available through the project repository. Legacy edito
 saves remain the default. See [project format](project-format.md).
 
 `:core-spice` packages optional locally built JNI libraries and implements
-the serialized ngspice engine. The breadboard component panel exposes explicit
+the [isolated ngspice engine](adr-spice-isolation.md). The breadboard component panel exposes explicit
 OP/transient/AC/DC sweep analysis of passive-only projects; it does not replace
 legacy live instrument readings. AC stimulus is analysis-only. Results include
 actual adaptive time/frequency vectors, and a bounded preview (not a calibrated

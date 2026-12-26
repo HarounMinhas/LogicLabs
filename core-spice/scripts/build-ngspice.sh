@@ -39,6 +39,12 @@ if [[ "$target" == host ]]; then
         -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -I"$source/src/include" \
         "$module/src/main/cpp/spice_jni.cpp" -L"$build/host/src/.libs" -lngspice \
         -Wl,-rpath,"$build/host/src/.libs" -o "$build/host-jni/liblogiclabs_spice.so"
+    for fault in 0 1 2 3; do
+        g++ -std=c++17 -Wall -Wextra -Werror -fPIE -pie -DLOGICLABS_TEST_FAULT="$fault" \
+            -I"$source/src/include" "$module/src/main/cpp/spice_worker.cpp" \
+            -L"$build/host/src/.libs" -lngspice -Wl,-rpath,"$build/host/src/.libs" \
+            -o "$build/host-jni/worker-$fault"
+    done
     echo "Host JNI: $build/host-jni"
     exit
 fi
@@ -75,6 +81,9 @@ for abi in arm64-v8a x86_64; do
             -I"$source/src/include" "$module/src/main/cpp/spice_jni.cpp" \
             -L"$dist" -lngspice -Wl,-z,max-page-size=16384 -Wl,-soname,liblogiclabs_spice.so \
             -o "$dist/liblogiclabs_spice.so"
+        "$CXX" -std=c++17 -Wall -Wextra -Werror -fPIE -pie -I"$source/src/include" \
+            "$module/src/main/cpp/spice_worker.cpp" -L"$dist" -lngspice \
+            -Wl,-z,max-page-size=16384 -Wl,-rpath,'$ORIGIN' -o "$dist/liblogiclabs_worker.so"
         for lib in "$dist"/*.so; do
             "$bin/llvm-readelf" -h -d -lW "$lib"
         done

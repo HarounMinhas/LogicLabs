@@ -7,6 +7,8 @@ import com.logiclabs.core.circuit.ComponentInstance
 import com.logiclabs.core.circuit.ElectricalNode
 import com.logiclabs.core.circuit.SimulationResult
 import com.logiclabs.core.spice.NgSpiceEngine
+import com.logiclabs.core.spice.IsolatedSpiceEngine
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,7 +18,14 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NgSpiceDeviceSmokeTest {
     @Test fun androidNativeOhmsLawAndRc() = runBlocking {
-        val engine = NgSpiceEngine()
+        verifyEngine(NgSpiceEngine())
+    }
+
+    @Test fun installedWorkerOhmsLawAndRc() = runBlocking {
+        verifyEngine(IsolatedSpiceEngine(InstrumentationRegistry.getInstrumentation().targetContext))
+    }
+
+    private suspend fun verifyEngine(engine: com.logiclabs.core.circuit.SimulationEngine) {
         assertTrue("This test requires an arm64-v8a/x86_64 APK with native libraries", engine.isAvailable)
         val nodes = listOf("0", "in", "out").map { ElectricalNode(it) }
         fun component(id: String, type: String, reference: String, a: String, b: String, params: Map<String, Double>) =
