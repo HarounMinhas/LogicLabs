@@ -5,7 +5,7 @@ mode=${1:-android}
 source scripts/cloud-env.sh
 bash scripts/preflight.sh "$mode"
 case "$mode" in
-  jvm) bash gradlew --no-daemon :core-circuit:test :core-digital:test ;;
+  jvm) bash scripts/test-jvm.sh ;;
   android) bash gradlew --no-daemon :app:assembleDebug ;;
   native)
     bash core-spice/scripts/build-ngspice.sh host

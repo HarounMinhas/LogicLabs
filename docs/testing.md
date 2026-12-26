@@ -12,6 +12,20 @@ merge to main, execute all applicable mandatory gates on the exact candidate,
 fix failures on the feature branch and revalidate. Do not merge on failed or
 blocked mandatory gates. See AGENTS.md and release-checklist.md.
 
+## Lightweight JVM development
+
+Run `bash scripts/test-jvm.sh :core-circuit:test` or
+`bash scripts/test-jvm.sh :core-digital:test` (optional Gradle test filters).
+With no arguments both modules run. The standalone settings reuse the canonical
+module scripts and version catalog, without Android plugin resolution.
+Root integration tests remain mandatory. Do not run standalone and root builds
+concurrently in the same checkout because module outputs are shared.
+
+For concise Gradle output use `bash scripts/gradle-compact.sh <tasks>`.
+Full logs remain under ignored .gradle/logiclabs-logs; exit codes are preserved.
+Inspect JUnit XML for test evidence; do not treat a successful command alone
+as proof that all acceptance tests ran.
+
 ## Local build and validation
 
 Use JDK 17, SDK 35, build-tools 34/35 and NDK r27c; see

@@ -46,6 +46,13 @@ Choose independent, non-overlapping tasks; assign ownership and affected paths; 
 - Resolve minor ambiguities with documented reasonable assumptions; ask only essential questions. Match the user's language in messages; existing repository docs are English.
 - Stop once the actual task requirements are satisfied, or when bounded resources prevent further safe progress. Never sacrifice accuracy, essential completeness, safety, explicit requirements or verification for efficiency. Disclose material assumptions, limitations and uncertainties.
 
+## Low-overhead feature workflow
+
+- Start from the latest checkpoint and changed paths; search symbols and read relevant ranges/diffs rather than full files. Reuse existing components and test fixtures. Keep changes minimal and use one agent unless independent parallel work demonstrably helps.
+- Use scripts/test-jvm.sh for isolated core-circuit/core-digital development tests; pass specific Gradle tasks and test filters when possible. This does not replace canonical root integration validation.
+- Use scripts/gradle-compact.sh for Gradle commands when concise output is useful; inspect bounded error excerpts first, then the retained full log only as needed. Preserve exit status and inspect JUnit XML for actual test counts.
+- Keep checkpoint entries concise: task ID, revision, changed scope, verification status/evidence, blocker and next action. Do not duplicate requirements or historical logs.
+
 ## Resource-aware execution and interruption recovery
 
 - Use [cloud environment setup](docs/cloud-environment.md) and the repository scripts: setup-cloud.sh in provisioning, preflight.sh before relevant work, verify-environment.sh when a changed environment needs smoke validation. Do not duplicate setup in each session. Source scripts/cloud-env.sh before direct build commands; use existing verified caches and report blockers rather than repeatedly provisioning.
