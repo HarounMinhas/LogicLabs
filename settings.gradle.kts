@@ -29,3 +29,7 @@ include(":feature-instruments")
 include(":feature-tools")
 include(":core-testing")
 include(":app")
+
+include(":core-circuit")
+
+include(":core-spice")

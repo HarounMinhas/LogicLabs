@@ -21,6 +21,7 @@ android {
 }
 
 dependencies {
+    api(project(":core-circuit"))
     implementation(project(":core-digital"))
     implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)

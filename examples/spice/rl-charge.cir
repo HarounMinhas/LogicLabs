@@ -1,0 +1,6 @@
+LogicLabs RL transient (time constant 1 ms)
+V1 in 0 DC 5
+R1 in out 1k
+L1 out 0 1 IC=0
+.tran 10u 5m 0 10u UIC
+.end

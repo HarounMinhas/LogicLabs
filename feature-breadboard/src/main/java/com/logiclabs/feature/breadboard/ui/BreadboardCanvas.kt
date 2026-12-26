@@ -1,6 +1,9 @@
 package com.logiclabs.feature.breadboard.ui
 
+import com.logiclabs.core.bridge.topology.AD200Topology
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import com.logiclabs.core.circuit.SimulationEngine
 import com.logiclabs.core.bridge.model.WireColor
 import com.logiclabs.core.designsystem.theme.AccentCyan
 import com.logiclabs.core.designsystem.theme.WireSpecular
@@ -75,8 +79,14 @@ fun BreadboardCanvas(
     onDeleteEquipment: (() -> Unit)? = null,
     onToggleWireMode: (() -> Unit)? = null,
     onSocketSelected: ((Int) -> Unit)? = null,
-    onCircuitChanged: (() -> Unit)? = null
+    onCircuitChanged: (() -> Unit)? = null,
+    simulationEngine: SimulationEngine? = null
 ) {
+    var showComponents by remember { mutableStateOf(false) }
+    var placement by remember { mutableStateOf<ComponentChoice?>(null) }
+    var firstSocket by remember { mutableStateOf<Int?>(null) }
+    var secondSocket by remember { mutableStateOf<Int?>(null) }
+    var placementError by remember { mutableStateOf("") }
     val density = LocalDensity.current.density
     val mapper = remember { BreadboardGeometryMapper() }
     val state = remember { BreadboardCanvasState() }
@@ -196,6 +206,7 @@ fun BreadboardCanvas(
                     }
 
                     WirePainter.draw(this, mapper, circuit, selectedWireId, viewport)
+                    com.logiclabs.feature.breadboard.canvas.PassivePainter.draw(this, mapper, circuit.passives, circuit.dcResult.currents)
                     drawDraftWire(mapper, state, guidePath, activeWireColor)
                 }
 
@@ -223,6 +234,60 @@ fun BreadboardCanvas(
                 visible = circuit.placedChips.isEmpty() && circuit.wires.isEmpty() &&
                     circuit.passives.isEmpty()
             )
+
+            androidx.compose.material3.TextButton(
+                onClick = { showComponents = true },
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd)
+            ) { androidx.compose.material3.Text("Components") }
+            if (showComponents) ComponentPanel(circuit, {
+                state.circuitVersion.value++
+                onChanged?.invoke()
+            }, { showComponents = false }, { choice ->
+                placement = choice
+                firstSocket = null
+                secondSocket = null
+                placementError = ""
+                showComponents = false
+            }, renderVersion, simulationEngine)
+            if (placement != null) {
+                Box(Modifier.fillMaxSize().pointerInput(placement) {
+                    detectTapGestures { point ->
+                        hitTester.reset()
+                        val socket = hitTester.resolve(state.toBoard(point), density, state.scale.value)
+                        hitTester.reset()
+                        if (socket != null && socket in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS) {
+                            val first = firstSocket
+                            val choice = placement ?: return@detectTapGestures
+                            val second = secondSocket
+                            if (first == null) firstSocket = socket
+                            else if (choice.hasWiper && second == null && first != socket) secondSocket = socket
+                            else if (first != socket && second != socket) {
+                                try {
+                                    choice.place(circuit, first, second ?: socket, if (choice.hasWiper) socket else null)
+                                    circuit.step()
+                                    state.circuitVersion.value++
+                                    onChanged?.invoke()
+                                    placement = null
+                                    firstSocket = null
+                                    secondSocket = null
+                                } catch (e: IllegalArgumentException) {
+                                    placementError = e.message ?: "Invalid component"
+                                }
+                            }
+                        }
+                    }
+                }) {
+                    androidx.compose.foundation.layout.Column(Modifier.align(androidx.compose.ui.Alignment.TopCenter)) {
+                        androidx.compose.material3.Text(when { firstSocket == null -> "Tap first terminal (A)"; secondSocket == null -> "Tap second terminal (B)"; else -> "Tap wiper terminal (W)" })
+                        if (placementError.isNotEmpty()) androidx.compose.material3.Text(placementError)
+                        androidx.compose.material3.TextButton(onClick = {
+                            placement = null
+                            firstSocket = null
+                            secondSocket = null
+                        }) { androidx.compose.material3.Text("Cancel") }
+                    }
+                }
+            }
 
             BreadboardControls(
                 state = state,

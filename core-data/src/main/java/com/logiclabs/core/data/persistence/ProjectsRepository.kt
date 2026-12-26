@@ -48,7 +48,7 @@ data class ProjectSummary(
  * File-backed project store: one JSON document per project under `filesDir/projects/`.
  *
  * ## Why plain files and not DataStore
- * A project is a single document of unbounded size (a dense board is hundreds of chips
+ * A project is a bounded single document (a dense board is hundreds of chips
  * and wires), it is written as a whole, and it is shared as a whole — all of which fit
  * a filesystem and none of which fit Preferences. DataStore stays for the small
  * key/value state in the sibling repositories.
@@ -93,7 +93,7 @@ class ProjectsRepository(context: Context) {
         files.mapNotNull { file ->
             if (file.name.startsWith("_")) return@mapNotNull null
             runCatching {
-                val p = json.decodeFromString<SerializedProject>(file.readText())
+                val p = json.decodeFromString<SerializedProject>(ProjectFileIO.read(file))
                 file.nameWithoutExtension.toProjectId(p)
             }.getOrNull()
         }.sortedByDescending { it.updatedAtMillis }
@@ -102,7 +102,7 @@ class ProjectsRepository(context: Context) {
     suspend fun load(id: String): SerializedProject? = withContext(Dispatchers.IO) {
         val file = fileFor(id)
         if (!file.isFile) return@withContext null
-        runCatching { json.decodeFromString<SerializedProject>(file.readText()) }.getOrNull()
+        runCatching { json.decodeFromString<SerializedProject>(ProjectFileIO.read(file)) }.getOrNull()
     }
 
     /**
@@ -119,7 +119,7 @@ class ProjectsRepository(context: Context) {
             } else {
                 project
             }.copy(timestampMillis = System.currentTimeMillis())
-            fileFor(settled.id).writeText(json.encodeToString(SerializedProject.serializer(), settled))
+            ProjectFileIO.write(fileFor(settled.id), json.encodeToString(SerializedProject.serializer(), settled))
             _version.value++
             StoredProject(settled, isNew)
         }
@@ -143,7 +143,7 @@ class ProjectsRepository(context: Context) {
     suspend fun exportText(id: String): String? = withContext(Dispatchers.IO) {
         val file = fileFor(id)
         if (!file.isFile) return@withContext null
-        runCatching { file.readText() }.getOrNull()
+        runCatching { ProjectFileIO.read(file) }.getOrNull()
     }
 
     /**
@@ -152,11 +152,27 @@ class ProjectsRepository(context: Context) {
      * project, or `null` if the text is not a Logic Labs project.
      */
     suspend fun import(text: String): SerializedProject? {
-        val parsed = runCatching { json.decodeFromString<SerializedProject>(text) }.getOrNull()
-            ?: return null
+        val parsed = withContext(Dispatchers.IO) {
+            runCatching {
+                require(text.length <= ProjectFileIO.MAX_BYTES && text.toByteArray(Charsets.UTF_8).size <= ProjectFileIO.MAX_BYTES)
+                json.decodeFromString<SerializedProject>(text).also(ProjectPersistence::validate)
+            }.getOrNull()
+        } ?: return null
         val stored = parsed.copy(id = UUID.randomUUID().toString())
         save(stored)
         return stored
+    }
+
+    /** Migrate a stored board off the UI thread, without overwriting the legacy file. */
+    suspend fun exportShared(id: String): ByteArray? = withContext(Dispatchers.IO) {
+        val text = exportText(id) ?: return@withContext null
+        CircuitProjectCodec.encode(LegacyProjectMigration.importText(text))
+    }
+
+    /** Import only representable layouts into the legacy editor, always as a fresh project. */
+    suspend fun importShared(bytes: ByteArray): StoredProject = withContext(Dispatchers.IO) {
+        val project = LegacyProjectMigration.exportLegacy(CircuitProjectCodec.decode(bytes))
+        save(project.copy(id = ""))
     }
 
     // -- Draft (autosave / crash recovery) -----------------------------------
@@ -164,7 +180,7 @@ class ProjectsRepository(context: Context) {
     suspend fun saveDraft(project: SerializedProject) {
         mutex.withLock {
             withContext(Dispatchers.IO) {
-                draftFile.writeText(
+                ProjectFileIO.write(draftFile,
                     json.encodeToString(SerializedProject.serializer(), project.copy(id = DRAFT_ID))
                 )
             }
@@ -173,7 +189,7 @@ class ProjectsRepository(context: Context) {
 
     suspend fun loadDraft(): SerializedProject? = withContext(Dispatchers.IO) {
         if (!draftFile.isFile) return@withContext null
-        runCatching { json.decodeFromString<SerializedProject>(draftFile.readText()) }.getOrNull()
+        runCatching { json.decodeFromString<SerializedProject>(ProjectFileIO.read(draftFile)) }.getOrNull()
     }
 
     suspend fun clearDraft() {

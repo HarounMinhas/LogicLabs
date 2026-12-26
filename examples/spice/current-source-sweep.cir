@@ -1,0 +1,5 @@
+LogicLabs current sweep (0 to 5mA into 1k, output 0 to 5V)
+I1 0 out DC 0
+R1 out 0 1k
+.dc I1 0 5m 1m
+.end

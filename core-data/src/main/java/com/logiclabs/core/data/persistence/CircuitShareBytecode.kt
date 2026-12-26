@@ -52,7 +52,7 @@ data class BytecodeValidationResult(
 object CircuitShareBytecode {
 
     const val PREFIX: String = "LOGIC-"
-    const val VERSION: Byte = 0x01
+    const val VERSION: Byte = 0x03
     val MAGIC_HEADER: ByteArray = byteArrayOf(0x4C, 0x4C, 0x43, 0x42) // "LLCB"
 
     val CHIP_CATALOG_LOOKUP: List<String> = listOf(
@@ -107,7 +107,8 @@ object CircuitShareBytecode {
             switches = circuit.switches.toList(),
             masterPower = circuit.masterPower,
             clockFrequencyHz = circuit.clockFrequencyHz,
-            clockRunning = circuit.clockRunning
+            clockRunning = circuit.clockRunning,
+            components = ProjectPersistence.serialize(circuit).components
         )
     }
 
@@ -115,6 +116,7 @@ object CircuitShareBytecode {
      * Encodes a [SerializedProject] into a compact "LOGIC-..." share code.
      */
     fun encode(project: SerializedProject): String {
+        ProjectPersistence.validate(project)
         val wires = project.wires.map { w ->
             val color = try {
                 WireColor.valueOf(w.colorName)
@@ -135,7 +137,8 @@ object CircuitShareBytecode {
             switches = project.switches,
             masterPower = project.masterPower,
             clockFrequencyHz = project.clockFrequencyHz,
-            clockRunning = project.clockRunning
+            clockRunning = project.clockRunning,
+            components = project.components
         )
     }
 
@@ -145,7 +148,8 @@ object CircuitShareBytecode {
         switches: List<Boolean>,
         masterPower: Boolean,
         clockFrequencyHz: Double,
-        clockRunning: Boolean
+        clockRunning: Boolean,
+        components: List<SerializedComponent>
     ): String {
         if (chips.size > 255) {
             throw IllegalArgumentException("Chip count exceeds maximum supported by bytecode protocol (255)")
@@ -154,6 +158,9 @@ object CircuitShareBytecode {
             throw IllegalArgumentException("Wire count exceeds maximum supported by bytecode protocol (65535)")
         }
 
+        require(clockFrequencyHz.isFinite() && clockFrequencyHz >= 0 && clockFrequencyHz.toFloat().isFinite()) {
+            "Invalid clock frequency"
+        }
         val baos = ByteArrayOutputStream()
         val out = DataOutputStream(baos)
 
@@ -161,7 +168,7 @@ object CircuitShareBytecode {
         out.write(MAGIC_HEADER)
 
         // 2. Version (1 byte)
-        out.writeByte(VERSION.toInt())
+        out.writeByte(if (components.isEmpty()) 1 else VERSION.toInt())
 
         // 3. Switches bitmask (1 byte)
         var switchMask = 0
@@ -228,6 +235,23 @@ object CircuitShareBytecode {
             out.writeByte(routingFlags)
         }
 
+        if (components.isNotEmpty()) {
+            require(components.size <= 4096)
+            out.writeShort(components.size)
+            for (p in components) {
+                validateComponent(p)
+                out.writeUTF(p.kind)
+                out.writeShort(p.socketA)
+                out.writeShort(p.socketB)
+                out.writeLong(p.integerValue)
+                out.writeDouble(p.voltage)
+                out.writeDouble(p.dynamicResistance)
+                out.writeBoolean(p.closed)
+                out.writeDouble(p.internalResistance)
+                out.writeShort(p.wiperSocket)
+                out.writeDouble(p.position)
+            }
+        }
         out.flush()
         val uncompressed = baos.toByteArray()
 
@@ -255,10 +279,17 @@ object CircuitShareBytecode {
      * Decodes a "LOGIC-..." bytecode string into a [SerializedProject].
      * Throws [IllegalArgumentException] if the bytecode is invalid, corrupted, or incompatible.
      */
-    fun decodeToProject(code: String): SerializedProject {
+    fun decodeToProject(code: String): SerializedProject = try {
+        decodeBinary(code)
+    } catch (e: java.io.IOException) {
+        throw IllegalArgumentException("Invalid or truncated share data", e)
+    }
+
+    private fun decodeBinary(code: String): SerializedProject {
         if (!code.startsWith(PREFIX)) {
             throw IllegalArgumentException("Missing required '$PREFIX' prefix")
         }
+        require(code.length <= 2_700_000) { "Encoded share payload too large" }
         val payload = code.removePrefix(PREFIX).trim()
         if (payload.isEmpty()) {
             throw IllegalArgumentException("Share code payload is empty")
@@ -278,17 +309,23 @@ object CircuitShareBytecode {
             while (!inflater.finished()) {
                 val count = inflater.inflate(buf)
                 if (count == 0) {
-                    if (inflater.needsInput() || inflater.needsDictionary()) break
+                    throw IllegalArgumentException("Incomplete Deflate stream")
                 }
+                require(decompBaos.size() + count <= 2_000_000) { "Share payload too large" }
                 decompBaos.write(buf, 0, count)
             }
+            require(inflater.remaining == 0) { "Unexpected trailing compressed bytes" }
         } catch (e: DataFormatException) {
             throw IllegalArgumentException("Decompression failed (corrupt Deflate stream): ${e.message}", e)
         } finally {
             inflater.end()
         }
 
-        val uncompressed = decompBaos.toByteArray()
+        return decodePayload(decompBaos.toByteArray())
+    }
+
+    internal fun decodePayload(uncompressed: ByteArray): SerializedProject {
+        require(uncompressed.size <= 2_000_000) { "Share payload too large" }
         // Minimum header size: 4 (magic) + 1 (ver) + 1 (switches) + 1 (console) + 4 (clock) + 1 (chipCount) + 2 (wireCount) = 14 bytes
         if (uncompressed.size < 14) {
             throw IllegalArgumentException("Bytecode payload too short: ${uncompressed.size} bytes (minimum is 14)")
@@ -305,7 +342,7 @@ object CircuitShareBytecode {
 
         // 2. Version
         val version = inStream.readUnsignedByte()
-        if (version != VERSION.toInt()) {
+        if (version !in 1..VERSION.toInt()) {
             throw IllegalArgumentException("Unsupported bytecode version: $version (expected $VERSION)")
         }
 
@@ -320,6 +357,7 @@ object CircuitShareBytecode {
 
         // 5. Clock frequency
         val clockFrequencyHz = inStream.readFloat().toDouble()
+        require(clockFrequencyHz.isFinite() && clockFrequencyHz >= 0.0) { "Invalid clock frequency" }
 
         // 6. Chip count N
         val chipCount = inStream.readUnsignedByte()
@@ -396,24 +434,58 @@ object CircuitShareBytecode {
             )
         }
 
+        val components = if (version >= 2) {
+            val count = inStream.readUnsignedShort()
+            require(count <= 4096)
+            List(count) {
+                SerializedComponent(
+                    UUID.randomUUID().toString(), inStream.readUTF(),
+                    inStream.readUnsignedShort(), inStream.readUnsignedShort(),
+                    inStream.readLong(), inStream.readDouble(), inStream.readDouble(),
+                    inStream.readBoolean(),
+                    if (version >= 3) inStream.readDouble() else 0.0,
+                    if (version >= 3) inStream.readShort().toInt() else -1,
+                    if (version >= 3) inStream.readDouble() else 0.5
+                ).also { validateComponent(it) }
+            }
+        } else emptyList()
+
         if (inStream.available() > 0) {
             throw IllegalArgumentException("Corrupt bytecode: unexpected trailing bytes (${inStream.available()} remaining)")
         }
 
         return SerializedProject(
+            version = if (components.isEmpty()) 2 else 3,
             title = "Shared Circuit",
             chips = chips,
             wires = wires,
             switches = switches,
             masterPower = masterPower,
             clockFrequencyHz = clockFrequencyHz,
-            clockRunning = clockRunning
-        )
+            clockRunning = clockRunning,
+            components = components
+        ).also { ProjectPersistence.validate(it) }
     }
 
-    /**
-     * Validates a candidate share code without throwing exceptions.
-     */
+    /** Validate a component in either the JSON project or binary share format. */
+    internal fun validateComponent(p: SerializedComponent) {
+        require(p.socketA in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
+        require(p.socketB in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS)
+        require(p.socketA != p.socketB)
+        when (p.kind) {
+            "resistor", "capacitor" -> require(p.integerValue > 0)
+            "battery" -> require(p.voltage.isFinite() && p.voltage > 0 && p.internalResistance.isFinite() && p.internalResistance >= 0)
+            "led", "diode" -> require(p.voltage.isFinite() && p.voltage > 0 &&
+                p.dynamicResistance.isFinite() && p.dynamicResistance > 0)
+            "potentiometer" -> require(p.integerValue > 0 &&
+                p.position.isFinite() && p.position in 0.0..1.0 &&
+                p.wiperSocket in 0 until AD200Topology.TOTAL_BREADBOARD_SOCKETS &&
+                p.wiperSocket != p.socketA && p.wiperSocket != p.socketB)
+            "switch" -> Unit
+            else -> throw IllegalArgumentException("Unknown component kind")
+        }
+    }
+
     fun validate(code: String): BytecodeValidationResult {
         return try {
             val project = decodeToProject(code)

@@ -1,0 +1,7 @@
+LogicLabs series RLC (resistor output, resonance about 1591.55 Hz)
+V1 in 0 DC 0 AC 1
+L1 in mid 10m
+C1 mid out 1u
+R1 out 0 100
+.ac lin 201 1000 2200
+.end
