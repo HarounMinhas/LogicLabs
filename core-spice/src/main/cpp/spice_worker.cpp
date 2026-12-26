@@ -15,7 +15,7 @@
 #include <vector>
 
 namespace {
-constexpr int limit = 20, failed = 21, invalid = 22;
+constexpr int limit = 20, failed = 21, invalid = 22, convergence = 23, controlled_exit = 24, memory_limit = 25;
 constexpr int max_values = 2000000;
 int max_points;
 bool cap(int resource, rlim_t value) {
@@ -27,9 +27,12 @@ int message(char* raw, int, void*) {
     std::string s(raw, strnlen(raw, 16384));
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char ch){ return std::tolower(ch); });
     for (auto phrase : {"out of memory", "cannot allocate", "can't allocate", "allocation failed"})
-        if (s.find(phrase) != std::string::npos) _Exit(limit);
-    for (auto phrase : {"error:", "error on line", "instance line, ignored", "simulation(s) aborted",
-                        "timestep too small", "no convergence"})
+        if (s.find(phrase) != std::string::npos) _Exit(memory_limit);
+    // A warning about a singular matrix alone can precede a successful retry.
+    for (auto phrase : {"timestep too small", "no convergence", "iteration limit reached",
+                        "failed to converge", "dc solution failed"})
+        if (s.find(phrase) != std::string::npos) _Exit(convergence);
+    for (auto phrase : {"error:", "error on line", "instance line, ignored", "simulation(s) aborted"})
         if (s.find(phrase) != std::string::npos) _Exit(failed);
     return 0;
 }
@@ -42,7 +45,7 @@ int plot(pvecinfoall info, int, void*) {
     if (!info || info->veccount < 1 || info->veccount > 512) _Exit(limit);
     return 0;
 }
-int on_exit(int, bool, bool, int, void*) { _Exit(failed); }
+int on_exit(int, bool, bool, int, void*) { _Exit(controlled_exit); }
 
 uint32_t number(uint32_t maximum) {
     uint32_t n = 0;
@@ -71,16 +74,24 @@ int main() {
         !cap(RLIMIT_AS, 256ULL << 20) || !cap(RLIMIT_CPU, 30) ||
         !cap(RLIMIT_FSIZE, 17ULL << 20) || !cap(RLIMIT_CORE, 0)) return invalid;
     alarm(30);
-    std::set_new_handler([]{ _Exit(limit); });
+    std::set_new_handler([]{ _Exit(memory_limit); });
 #ifdef LOGICLABS_TEST_FAULT
     // Compiled exclusively into host test executables, never selected by input.
 #if LOGICLABS_TEST_FAULT == 1
     for (;;) pause();
 #elif LOGICLABS_TEST_FAULT == 2
     void* memory = malloc(512ULL << 20);
-    return memory ? failed : limit;
+    return memory ? failed : memory_limit;
 #elif LOGICLABS_TEST_FAULT == 3
     abort();
+#elif LOGICLABS_TEST_FAULT == 4
+    return on_exit(1, false, false, 0, nullptr);
+#elif LOGICLABS_TEST_FAULT == 5
+    char diagnostic[] = "stderr Error: Timestep too small";
+    return message(diagnostic, 0, nullptr);
+#elif LOGICLABS_TEST_FAULT == 6
+    char diagnostic[] = "stderr Error on line 3";
+    return message(diagnostic, 0, nullptr);
 #endif
 #endif
     max_points = number(100000);

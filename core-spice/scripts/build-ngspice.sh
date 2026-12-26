@@ -39,7 +39,7 @@ if [[ "$target" == host ]]; then
         -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -I"$source/src/include" \
         "$module/src/main/cpp/spice_jni.cpp" -L"$build/host/src/.libs" -lngspice \
         -Wl,-rpath,"$build/host/src/.libs" -o "$build/host-jni/liblogiclabs_spice.so"
-    for fault in 0 1 2 3; do
+    for fault in 0 1 2 3 4 5 6; do
         g++ -std=c++17 -Wall -Wextra -Werror -fPIE -pie -DLOGICLABS_TEST_FAULT="$fault" \
             -I"$source/src/include" "$module/src/main/cpp/spice_worker.cpp" \
             -L"$build/host/src/.libs" -lngspice -Wl,-rpath,"$build/host/src/.libs" \

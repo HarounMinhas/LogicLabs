@@ -24,8 +24,28 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.*
+
+internal fun SimulationResult.Failure.displayMessage(): String {
+    val title = when (kind) {
+        FailureKind.NOT_AVAILABLE -> "Solver unavailable"
+        FailureKind.NOT_SUPPORTED -> "Unsupported analysis"
+        FailureKind.INVALID_INPUT -> "Invalid circuit or settings"
+        FailureKind.CONVERGENCE -> "Solver did not converge"
+        FailureKind.LIMIT -> "Resource limit reached"
+        FailureKind.CANCELLED -> "Analysis cancelled"
+        FailureKind.ENGINE_ERROR -> "Native solver error"
+    }
+    return if (title == message) title else "$title — $message"
+}
+
+internal fun analysisProgress(status: SimulationStatus, elapsedSeconds: Long) = when (status) {
+    SimulationStatus.Idle -> "Preparing analysis"
+    SimulationStatus.Running -> "Running analysis · $elapsedSeconds s elapsed"
+    is SimulationStatus.Finished -> "Finishing analysis"
+}
 
 @Composable
 internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, onDismiss: () -> Unit) {
@@ -92,7 +112,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
                 selected = vectors.firstOrNull { it.name.startsWith("v(") }?.name
                 resultMode = kind
             }
-            is SimulationResult.Failure -> error = "${result.kind}: ${result.message}"
+            is SimulationResult.Failure -> error = result.displayMessage()
         }
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -186,6 +206,18 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
                     ) }, enabled = !running)
                     OutlinedTextField(sourceRef, { sourceRef = it; clearResults() }, label = { Text("Source ref (blank = first voltage source)") }, enabled = !running)
                     if (mode == AnalysisKind.AC) Text("Selected voltage source receives an analysis-only 1 V AC stimulus; project data is unchanged.")
+                }
+                if (running) {
+                    val status by controller.status.collectAsState()
+                    val elapsed by produceState(0L, status) {
+                        value = 0L
+                        val start = System.nanoTime()
+                        while (status == SimulationStatus.Running) {
+                            delay(1000)
+                            value = (System.nanoTime() - start) / 1_000_000_000L
+                        }
+                    }
+                    Text(analysisProgress(status, elapsed))
                 }
                 if (running || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

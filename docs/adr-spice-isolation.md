@@ -46,8 +46,15 @@ The worker shares the app UID. This isolates process faults and resource use,
 not filesystem permissions. Arbitrary decks, vendor scripts, shell commands
 and external includes remain prohibited. The APK extracts packaged native
 libraries so the worker can execute from nativeLibraryDir. No executable
-is downloaded or copied into writable app storage. Test-only stall, allocation
-and abort executables are built only on Linux and cannot be selected by a deck.
+is downloaded or copied into writable app storage. Host-only fault fixtures cover stalls, allocation, abort,
+controlled exit, convergence and generic errors. Decks cannot select them.
+
+Exit codes 20–25 distinguish data limits, solver or transport failure,
+input or guard rejection, convergence, controlled exit and allocation
+failure respectively. Only recognized numerical diagnostics from the
+pinned solver are classified as convergence failures. Raw solver messages
+stay inside the worker. The UI reports preparation and elapsed analysis
+time without estimating a percentage for adaptive solves.
 
 Before release, run installedWorkerOhmsLawAndRc and the existing JNI smoke
 test on both supported ABIs. Verify executable extraction, linker namespace,

@@ -60,6 +60,7 @@ class IsolatedSpiceEngineTest {
         repeat(3) {
             val result = worker(1, 150).analyze(board, op)
             assertEquals(FailureKind.LIMIT, (result as SimulationResult.Failure).kind)
+            assertTrue(result.message.contains("150 ms"))
             recover()
         }
         assertTrue(System.nanoTime() - start < 5_000_000_000L)
@@ -71,6 +72,20 @@ class IsolatedSpiceEngineTest {
             assertEquals(FailureKind.ENGINE_ERROR, (worker(3).analyze(board, op) as SimulationResult.Failure).kind)
             recover()
         }
+    }
+
+    @Test fun nativeDiagnosticsRemainDistinctAndAllowRecovery() = runBlocking {
+        suspend fun check(fault: Int, expected: FailureKind, detail: String) {
+            val result = worker(fault, 1000).analyze(board, op) as SimulationResult.Failure
+            assertEquals(expected, result.kind)
+            assertTrue(result.message, result.message.contains(detail))
+            recover()
+        }
+        check(-1, FailureKind.NOT_AVAILABLE, "unavailable")
+        check(2, FailureKind.LIMIT, "memory")
+        check(4, FailureKind.ENGINE_ERROR, "early exit")
+        check(5, FailureKind.CONVERGENCE, "initial conditions")
+        check(6, FailureKind.ENGINE_ERROR, "worker failed")
     }
 
     @Test fun cancellationReapsStalledWorkerAndDeletesFiles() = runBlocking {
@@ -112,7 +127,9 @@ class IsolatedSpiceEngineTest {
             }
         }
         checkDeck(".control", ".op", 22)
-        checkDeck("R1 in 0 1000", ".tran 1e-8 1 0 1e-8 UIC", 20)
+        checkDeck("V2 in 0 7", ".op", 23)
+        checkDeck("R1 in 0 abc", ".op", 21)
+        checkDeck("R1 in 0 1000", ".tran 1e-3 1 0 1e-3 UIC", 20)
         recover()
     }
 }

@@ -44,7 +44,7 @@ class IsolatedSpiceEngine internal constructor(
                     )
                 }
                 val names = axis + deck.vectors
-                if (names.size !in 1..512 || deck.lines.sumOf { it.length } > 262144) return@withLock limit()
+                if (names.size !in 1..512 || deck.lines.sumOf { it.length } > 262144) return@withLock limit("Reduce the circuit size or number of signals")
                 val width = if (request is AnalysisRequest.AcSweep) 2 else 1
                 val points = minOf(100000, 2000000 / (names.size * width))
                 try {
@@ -83,14 +83,19 @@ class IsolatedSpiceEngine internal constructor(
         try {
             while (!process.waitFor(10, TimeUnit.MILLISECONDS)) {
                 currentCoroutineContext().ensureActive()
-                if (expired()) return limit()
+                if (expired()) return timeout()
             }
             currentCoroutineContext().ensureActive()
-            if (expired()) return limit()
+            if (expired()) return timeout()
             when (process.exitValue()) {
                 0 -> Unit
-                20, 137, 142, 152, 153 -> return limit()
-                21 -> return SimulationResult.Failure(FailureKind.CONVERGENCE, "Solver rejected the circuit or failed to converge")
+                20, 153 -> return limit()
+                22 -> return SimulationResult.Failure(FailureKind.ENGINE_ERROR, "Worker rejected its input or could not apply safety limits")
+                23 -> return SimulationResult.Failure(FailureKind.CONVERGENCE, "Check connections, initial conditions and source values")
+                24 -> return SimulationResult.Failure(FailureKind.ENGINE_ERROR, "ngspice requested an early exit")
+                25 -> return limit("Insufficient worker memory (256 MiB address space). Reduce circuit size")
+                137 -> return limit("Worker killed by the system, possibly due to resource pressure")
+                142, 152 -> return timeout()
                 else -> return SimulationResult.Failure(FailureKind.ENGINE_ERROR, "Solver worker failed")
             }
             if (output.length() > 16_002_048L) return limit()
@@ -122,7 +127,7 @@ class IsolatedSpiceEngine internal constructor(
                 }
                 if (stream.read() != -1) throw IOException("Unexpected solver data")
             }
-            return if (expired()) limit() else SimulationResult.Success(
+            return if (expired()) timeout() else SimulationResult.Success(
                 vectors, deck.diagnostics, deck.nodeNames, deck.componentNames
             )
         } finally {
@@ -132,7 +137,9 @@ class IsolatedSpiceEngine internal constructor(
         }
     }
 
-    private fun limit() = SimulationResult.Failure(FailureKind.LIMIT, "Solver resource limit exceeded")
+    private fun timeout() = limit("Solver time limit reached ($timeoutMs ms). Shorten the analysis")
+    private fun limit(reason: String = "Reduce signal count, sweep points or transient samples") =
+        SimulationResult.Failure(FailureKind.LIMIT, reason)
 
     private companion object {
         val session = Mutex()

@@ -40,7 +40,7 @@ three libraries per ABI, and run `zipalign -c -P 16 4` on the APK.
 The Linux host tests do not establish device runtime correctness.
 
 The same commands also build the [disposable worker](adr-spice-isolation.md).
-Host JNI output contains worker-0 and three fault fixtures. Only the production
+Host JNI output contains worker-0 and six fault fixtures. Only the production
 PIE named liblogiclabs_worker.so goes into each Android ABI directory. Verify
 its interpreter, $ORIGIN RUNPATH, NEEDED closure and 16 KiB LOAD alignment.
 The app uses legacy JNI packaging for install-time extraction. Verify
