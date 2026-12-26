@@ -2,6 +2,12 @@ package com.logiclabs.core.spice
 
 import com.logiclabs.core.circuit.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -165,5 +171,132 @@ class NgSpiceEngineTest {
         assertEquals(f0, axis[index], 1e-6)
         assertEquals(1.0, trace.real[index], .002)
         assertEquals(0.0, requireNotNull(trace.imaginary)[index], .002)
+    }
+
+    private suspend fun checkRecovery() {
+        val board = divider()
+        val request = AnalysisRequest.OperatingPoint
+        assertEquals(5.0, result(board, request).signal(output(board, request)).real.single(), 1e-8)
+    }
+
+    private fun longDeck() = arrayOf("LogicLabs circuit", "V1 in 0 5", "R1 in out 1000",
+        "C1 out 0 1e-6", ".save v(out)", ".tran 1e-8 1 0 1e-8 UIC", ".end")
+
+    @Test fun repeatedInvalidLoadsResetAndCloseDoNotRetainOldPlots() = runBlocking {
+        repeat(30) {
+            checkRecovery()
+            withContext(NgSpiceEngine.nativeDispatcher) {
+                assertEquals(5, NativeSpice.status())
+                assertNull(NativeSpice.vector("v(n1)", false))
+                val bad = arrayOf("LogicLabs circuit", "V1 in 0 5", "R1 in", ".op", ".end")
+                if (NativeSpice.start(bad, 100)) {
+                    withTimeout(5000) { while (NativeSpice.status() == 0) delay(1) }
+                }
+                assertEquals(NativeSpice.diagnostics(), 2, NativeSpice.status())
+                assertNull(NativeSpice.vector("v(in)", false))
+            }
+            assertTrue(engine.reset())
+            assertTrue(engine.reset())
+        }
+        checkRecovery()
+        repeat(3) {
+            val client = NgSpiceEngine()
+            assertTrue(client.close())
+            assertTrue(client.close())
+            assertFalse(client.isAvailable)
+            assertEquals(FailureKind.NOT_AVAILABLE,
+                (client.analyze(divider(), AnalysisRequest.OperatingPoint) as SimulationResult.Failure).kind)
+            checkRecovery()
+        }
+    }
+
+    @Test fun liveNativeStopJoinsBeforeClearAndNextAnalysis() = runBlocking {
+        repeat(10) {
+            withContext(NgSpiceEngine.nativeDispatcher) {
+                assertTrue(NativeSpice.start(longDeck(), 100000))
+                try {
+                    withTimeout(5000) { while (NativeSpice.points() == 0 && NativeSpice.status() == 0) yield() }
+                    assertTrue(NativeSpice.points() > 0)
+                    assertEquals(0, NativeSpice.status())
+                    assertFalse(NativeSpice.clear())
+                    assertTrue(NativeSpice.stop())
+                    assertEquals(4, NativeSpice.status())
+                    val stopped = NativeSpice.points()
+                    delay(5)
+                    assertEquals(stopped, NativeSpice.points())
+                    assertNull(NativeSpice.vector("v(out)", false))
+                } finally {
+                    NativeSpice.stop()
+                    assertTrue(NativeSpice.clear())
+                }
+            }
+            checkRecovery()
+        }
+    }
+
+    @Test fun coroutineCancellationReleasesTheSessionBeforeReturning() = runBlocking {
+        val work = async { engine.analyze(rc(), AnalysisRequest.Transient(1e-5, 1.0, useInitialConditions = true)) }
+        withTimeout(5000) { while (!work.isCompleted && NativeSpice.points() == 0) yield() }
+        assertFalse(work.isCompleted)
+        work.cancelAndJoin()
+        assertTrue(work.isCancelled)
+        withContext(NgSpiceEngine.nativeDispatcher) { assertEquals(5, NativeSpice.status()) }
+        checkRecovery()
+    }
+
+    @Test fun callbackStopsExcessSamplesAndDeadlineWithoutPolling() = runBlocking {
+        withContext(NgSpiceEngine.nativeDispatcher) {
+            for ((maxPoints, timeout) in listOf(5 to 30000, 100000 to 2)) {
+                try {
+                    val started = NativeSpice.start(longDeck(), maxPoints, timeout)
+                    if (started) delay(100)
+                    assertEquals(3, NativeSpice.status())
+                    if (maxPoints == 5) assertEquals(6, NativeSpice.points())
+                    else assertTrue(NativeSpice.points() < maxPoints)
+                    assertNull(NativeSpice.vector("v(out)", false))
+                } finally {
+                    NativeSpice.stop()
+                    assertTrue(NativeSpice.clear())
+                }
+            }
+        }
+        checkRecovery()
+    }
+
+    @Test fun oversizedDeckAndVectorSetFailBeforeSimulation() = runBlocking {
+        withContext(NgSpiceEngine.nativeDispatcher) {
+            val deck = arrayOf("LogicLabs circuit", *Array(9) { "*" + "x".repeat(32000) }, ".op", ".end")
+            assertFalse(NativeSpice.start(deck, 1))
+            assertEquals(3, NativeSpice.status())
+            assertEquals(0, NativeSpice.points())
+            assertTrue(NativeSpice.clear())
+        }
+        val nodes = (0..512).map { ElectricalNode("p$it") }
+        val circuit = CircuitModel(nodes, emptyList(), (1..512).map {
+            c("voltage", "v$it", "V$it", "p$it", "p0")
+        }, "p0")
+        assertEquals(FailureKind.LIMIT,
+            (engine.analyze(circuit, AnalysisRequest.OperatingPoint) as SimulationResult.Failure).kind)
+        checkRecovery()
+    }
+
+    @Test fun aggregateCopyLimitCannotBeBypassedByRepeatedReads() = runBlocking {
+        val board = divider()
+        val netlist = SpiceNetlistCompiler.compile(board, AnalysisRequest.AcSweep(SweepScale.LINEAR, 10000, 1.0, 10000.0))
+        withContext(NgSpiceEngine.nativeDispatcher) {
+            try {
+                assertTrue(NativeSpice.start(netlist.lines.toTypedArray(), 10000))
+                withTimeout(5000) { while (NativeSpice.status() == 0) delay(1) }
+                assertEquals(1, NativeSpice.status())
+                val trace = "v(${netlist.nodeNames.getValue("out")})"
+                repeat(200) { assertEquals(10000, NativeSpice.vector(trace, it % 2 == 1)!!.size) }
+                assertNull(NativeSpice.vector(trace, false))
+                assertEquals(3, NativeSpice.status())
+            } finally {
+                NativeSpice.stop()
+                assertTrue(NativeSpice.clear())
+            }
+        }
+        checkRecovery()
     }
 }

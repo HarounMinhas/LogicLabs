@@ -13,7 +13,31 @@
  /* gtri - end - wbk - add new options */
 --- a/src/sharedspice.c
 +++ b/src/sharedspice.c
-@@ -800,23 +800,21 @@
+@@ -574,3 +574,7 @@
++#ifdef HAVE_LIBPTHREAD
++        if (pthread_join(tid, NULL) != 0)
++            return EXIT_BAD;
++#endif
+         fl_running = FALSE;
+         ft_intrpt = FALSE;
+         return EXIT_NORMAL;
+@@ -689,8 +693,13 @@
+         fl_running = TRUE;
+         string = copy(buf);     /*as buf gets freed fairly quickly*/
+ #ifdef HAVE_LIBPTHREAD
+-        pthread_create(&tid, NULL, (void * (*)(void *))_thread_run, (void *)string);
+-        pthread_detach(tid);
++        /* The embedded caller joins a completed run before accessing its vectors. */
++        if (pthread_create(&tid, NULL, (void * (*)(void *))_thread_run, (void *)string) != 0) {
++            fl_running = FALSE;
++            FREE(string);
++            return EXIT_BAD;
++        }
++
+ #elif defined _MSC_VER || defined __MINGW32__
+         tid = (HANDLE)_beginthreadex(NULL, 0, (unsigned int (__stdcall *)(void *))_thread_run,
+             (void*)string, 0, NULL);
+@@ -800,23 +809,21 @@
  }
  #endif
  
@@ -47,7 +71,7 @@
      return 0;
  }
  
-@@ -910,7 +908,11 @@
+@@ -910,7 +917,11 @@
      main_id =  threadid_self();
  #endif
  
@@ -60,7 +84,7 @@
          old_sigsegv = signal(SIGSEGV, (SIGNAL_FUNCTION) sigsegvsh);
  
      ft_rawfile = NULL;
-@@ -925,6 +927,11 @@
+@@ -925,6 +936,11 @@
  
      /*IFsimulator struct initilised*/
      SIMinit(&nutmeginfo, &ft_sim);
@@ -72,7 +96,7 @@
  
      /* program name*/
      cp_program = ft_sim->simulator;
-@@ -956,7 +963,8 @@
+@@ -956,7 +972,8 @@
      /*Command prompt stuff */
      ft_cpinit();
  
@@ -82,7 +106,7 @@
  #ifdef HAVE_PWD_H
      /* Try to source either .spiceinit or ~/.spiceinit. */
      if (access(".spiceinit", 0) == 0) {
-@@ -1047,8 +1055,9 @@
+@@ -1047,8 +1064,9 @@
      }
  
  #endif /* ~ HAVE_PWD_H */
@@ -94,3 +118,47 @@
          signal(SIGSEGV, old_sigsegv);
  
      /* initialize display to 'no display at all'*/
+@@ -1164,10 +1182,10 @@
+            fprintf(stderr, no_init);
+            return 1;
+        }
+-       runc(comexec);
++       int result = runc(comexec);
+        /* main thread prepares immediate detaching of dll */
+        immediate = TRUE;
+-       return 0;
++       return result;
+     }
+     return 1;
+ }
+@@ -2300 +2318,3 @@
+-    datfcn(curvecvalsall, len, ng_ident, userptr);
++    /* LogicLabs requests a pause from the solver thread at the next IFpauseTest. */
++    if (datfcn(curvecvalsall, len, ng_ident, userptr) != 0)
++        ft_intrpt = TRUE;
+--- a/src/frontend/evaluate.c
++++ b/src/frontend/evaluate.c
+@@ -22,0 +23 @@
++#ifndef SHARED_MODULE
+@@ -23,0 +25 @@
++#endif
+@@ -28,0 +31 @@
++#ifndef SHARED_MODULE
+@@ -41,0 +45 @@
++#endif
+@@ -163,0 +168 @@
++#ifndef SHARED_MODULE
+@@ -172,0 +178 @@
++#endif
+@@ -175,0 +182 @@
++#ifndef SHARED_MODULE
+@@ -177,0 +185 @@
++#endif
+@@ -846,0 +855 @@
++#ifndef SHARED_MODULE
+@@ -856,0 +866 @@
++#endif
+@@ -880,0 +891 @@
++#ifndef SHARED_MODULE
+@@ -882,0 +894 @@
++#endif

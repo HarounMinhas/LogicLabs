@@ -11,15 +11,15 @@ The API has been checked against this release's actual `sharedspice.h` and
 process-global session with startup files disabled, loads only generated netlist
 lines, starts `bg_run`, polls callbacks, copies real/complex vectors after the
 worker exits, and removes previous circuits/plots. All calls are serialized
-by a Kotlin Mutex on a dedicated single OS thread (ngspice remembers its caller thread ID). Timeout, cancellation and sample-budget limits request
-`bg_halt`; if the engine does not stop, further runs are disabled until restart.
+by a Kotlin Mutex on a dedicated single OS thread (ngspice remembers its caller thread ID). Cancellation and limits request an interrupt through the data callback. After
+the exit callback the bridge issues `bg_halt` to join the pthread. If the
+engine cannot confirm termination, further runs are disabled until restart.
 A native failure is not a successful simulation. Native memory is not sandboxed:
 a sufficiently problematic solver path can still fail or exceed the cooperative
-sample/time budget before the poll loop stops it. A production release needs
+sample/time budget before reaching a pause check. A production release needs
 device tests, stress/leak tests and preferably process isolation.
 
-Three upstream integration defects were discovered against 47 and corrected by the
-small checked-in patch: a case label referring to an XSPICE-only enum in an
+The original ngspice 47 embedding fixes covered a case label referring to an XSPICE-only enum in an
 XSPICE-disabled build, startup suppression calls accessing simulator
 tables before initialization (standalone reproduction and JVM SIGSEGV).
 The latter now records flags before initialization and guards startup file
@@ -50,3 +50,32 @@ with JDK 17/GCC. Twelve mandatory host JNI tests passed, including DC current
 sweep, RC discharge, a generic LED model equation/KCL reference and RLC
 resonance, in addition to the prior eight tests. These results do not imply
 Android loading or device execution.
+
+## Session and limit handling (B-04, B-06, B-07)
+
+A client can suspend on `reset()` to discard the current plot after serialization
+or `close()` to invalidate its handle and call `ngSpice_Reset`. A separate client
+lazily reinitializes the library on the same thread. Neither call cancels an
+owner's active coroutine. Cancel and join that coroutine first. JNI rejects
+vector reads without a completed, joined run, including during cancellation,
+after cleanup, on ignored instance lines and after a resource failure.
+
+The 47 embedding patch propagates command and pthread creation failures, keeps
+the worker joinable and joins it during background cleanup. A nonzero data
+callback result sets the solver's interrupt flag on its own thread for the
+next pause check. This avoids invoking ngspice commands inside callbacks.
+A stop requested before worker startup is retained. The bridge waits up to
+2000 one-millisecond sleeps for the exit notification and fails closed if it
+is missing. In the shared build the expression evaluator leaves SIGILL alone.
+The standalone application's signal handling is unchanged.
+
+Compiled deck limit 256 KiB, up to 512 output vectors including the axis,
+100000 samples per vector and 2000000 doubles copied in total (complex
+values count twice). Complex data is copied in chunks of 512 doubles.
+ngspice invokes its callback after appending the point. The first excess
+point trips the limit and invalidates the run. The monotonic 30 s deadline
+is checked on load, data, join and copy, including the final result path.
+These are cooperative solver limits. A solver stuck before a callback, an
+internal allocation or a stalled native call is outside the copy budget.
+Hard solver-wide memory and wall-time guarantees remain open under B-07.
+Do not enable raw imports or rely on in-process teardown after a fatal exit.
