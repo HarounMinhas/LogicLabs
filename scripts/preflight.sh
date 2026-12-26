@@ -12,7 +12,12 @@ need java; need javac
 if ! java -version 2>&1 | grep -Eq 'version "17([."]|$)'; then echo "JDK 17 required" >&2; bad=1; fi
 check -f gradlew
 check -f gradle/wrapper/gradle-wrapper.jar
-check -x "$JAVA_HOME/bin/javac"
+if [[ -z ${JAVA_HOME:-} ]]; then
+  echo "MISSING: JAVA_HOME; provision JDK 17 using setup-cloud.sh jvm" >&2
+  bad=1
+else
+  check -x "$JAVA_HOME/bin/javac"
+fi
 if [[ $(df -Pk . | awk 'END {print $4}') -lt 1048576 ]]; then echo "WARNING: less than 1 GiB free in checkout" >&2; fi
 cache=${GRADLE_USER_HOME:-$HOME/.gradle}
 mkdir -p "$cache" || bad=1

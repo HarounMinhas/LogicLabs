@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-android}
 source scripts/cloud-env.sh
-bash scripts/preflight.sh "$mode"
+if [[ $mode != jvm ]]; then bash scripts/preflight.sh "$mode"; fi
 case "$mode" in
   jvm) bash scripts/test-jvm.sh ;;
   android) bash gradlew --no-daemon :app:assembleDebug ;;

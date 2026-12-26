@@ -48,10 +48,10 @@ Choose independent, non-overlapping tasks; assign ownership and affected paths; 
 
 ## Low-overhead feature workflow
 
-- Start from the latest checkpoint and changed paths; search symbols and read relevant ranges/diffs rather than full files. Reuse existing components and test fixtures. Keep changes minimal and use one agent unless independent parallel work demonstrably helps.
+- Reuse existing components and test fixtures; keep diffs minimal and default to one agent.
 - Use scripts/test-jvm.sh for isolated core-circuit/core-digital development tests; pass specific Gradle tasks and test filters when possible. This does not replace canonical root integration validation.
 - Use scripts/gradle-compact.sh for Gradle commands when concise output is useful; inspect bounded error excerpts first, then the retained full log only as needed. Preserve exit status and inspect JUnit XML for actual test counts.
-- Keep checkpoint entries concise: task ID, revision, changed scope, verification status/evidence, blocker and next action. Do not duplicate requirements or historical logs.
+- Keep checkpoints concise; do not duplicate requirements or historical logs.
 
 ## Resource-aware execution and interruption recovery
 

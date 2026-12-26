@@ -18,11 +18,13 @@ Run `bash scripts/test-jvm.sh :core-circuit:test` or
 `bash scripts/test-jvm.sh :core-digital:test` (optional Gradle test filters).
 With no arguments both modules run. The standalone settings reuse the canonical
 module scripts and version catalog, without Android plugin resolution.
-Root integration tests remain mandatory. Do not run standalone and root builds
-concurrently in the same checkout because module outputs are shared.
+Root integration tests remain mandatory. Standalone outputs are isolated under jvm-build/build. Avoid concurrent builds
+in the same checkout while editing shared sources.
 
 For concise Gradle output use `bash scripts/gradle-compact.sh <tasks>`.
-Full logs remain under ignored .gradle/logiclabs-logs; exit codes are preserved.
+Full logs remain under ignored .gradle/logiclabs-logs; completed logs older than
+14 days are removed on the next invocation. Exit codes are preserved.
+Gradle workers default to the resource-aware JOBS value; override with GRADLE_WORKERS.
 Inspect JUnit XML for test evidence; do not treat a successful command alone
 as proof that all acceptance tests ran.
 

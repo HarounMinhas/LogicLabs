@@ -16,3 +16,8 @@ rootProject.name = "LogicLabs-JVM"
 include(":core-circuit", ":core-digital")
 project(":core-circuit").projectDir = file("../core-circuit")
 project(":core-digital").projectDir = file("../core-digital")
+
+// Separate outputs from the canonical Android/root build.
+gradle.beforeProject {
+    layout.buildDirectory.set(rootProject.layout.projectDirectory.dir("build/" + name))
+}
