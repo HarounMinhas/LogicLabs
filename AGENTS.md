@@ -14,6 +14,14 @@
 - Actions quota paused: never start any Actions workflow, even manually; preserve workflow_dispatch-only configuration. Use [skip ci] on all commits while paused. Check Actions history again after each remote update and before/after PR updates. Do not enable triggers, paid services or cloud builds without authorization. Keep PR open as draft while any release gate is unmet.
 - Respect licenses/authorship; no secrets, tokens, private keys, personal data or generated build artifacts in Git. Do not disable TLS validation; use verified local CA/proxy and pinned source checksums.
 
+## Silent Execution Mode (default)
+
+- Execute silently where the harness permits: omit routine progress messages, preambles, plans, command narration and intermediate summaries.
+- Communicate only when authorization is needed, a critical blocker prevents further progress, or execution ends; obey higher-priority communication requirements.
+- Target a final report of at most 50 words: completed tasks, test evidence, commit SHA, blockers and next action. Expand only when essential.
+- Bound tool output and extract relevant errors; avoid repeating checkpoint content.
+- Preserve mandatory verification, security, correctness and recoverable checkpoints. Continue autonomously without routine confirmation.
+
 ## Development-first operating mode (current default)
 
 - DEVELOPMENT is the default for all feature tasks. Prioritize implementation, focused code review and the smallest relevant tests. Provision only task-required capabilities; do not run setup, full APK builds, native rebuilds, full regressions or device tests routinely. Run targeted compilation/tests when necessary for correctness; record unavailable or deferred validation explicitly and never mark unmet acceptance criteria complete.
