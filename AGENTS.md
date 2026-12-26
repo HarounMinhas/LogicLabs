@@ -40,6 +40,8 @@ Choose independent, non-overlapping tasks; assign ownership and affected paths; 
 
 ## Resource-aware execution and interruption recovery
 
+- Use [cloud environment setup](docs/cloud-environment.md) and the repository scripts: setup-cloud.sh in provisioning, preflight.sh before relevant work, verify-environment.sh when a changed environment needs smoke validation. Do not duplicate setup in each session.
+
 - Before implementation, check only the capabilities needed for the selected task: pinned JDK/Gradle, SDK/NDK, writable caches, network if downloads are needed, and host/device availability. Prefer preconfigured persistent environments and verified caches; do not reinstall working tools or bypass TLS/checksums.
 - Classify failures as code, test, infrastructure or quota failures. Allow one diagnosed retry per unchanged infrastructure failure; record the blocker and switch to independent actionable work. Avoid busy-waiting and repeated polling.
 - Validate incrementally: L0 preflight; L1 targeted tests; L2 affected-module regression; L3 integration/build/native/lint; L4 release/device gates. Choose levels by risk and acceptance criteria, not convenience. All applicable mandatory gates remain required.
