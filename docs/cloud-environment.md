@@ -39,3 +39,15 @@ clean builds routinely. Offline Gradle is appropriate only with populated caches
 A smoke check is not release acceptance; inspect test XML and follow testing.md.
 If a prerequisite is unavailable, record the exact blocker and continue
 independent work; do not repeatedly reinstall. No GitHub Actions while paused.
+
+## Reliable shell initialization
+
+Source `scripts/cloud-env.sh` before direct Gradle/native commands. Setup,
+preflight and verification source it themselves. It resolves JDK, SDK, NDK,
+Gradle cache and conservative native job count. Explicit JOBS overrides remain.
+If command-line tools are absent, supply ANDROID_TOOLS_URL (official pinned
+Google Linux archive) and ANDROID_TOOLS_SHA256 (independently verified digest).
+SDK licenses remain an owner prerequisite. No credentials in the repository.
+Native archive downloads and source extraction are staged atomically; native
+builds sharing SPICE_BUILD_DIR are serialized. Gradle local build cache is enabled.
+JVM preflight checks JDK capability only, not root Gradle Android configuration.

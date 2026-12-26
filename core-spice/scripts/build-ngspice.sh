@@ -7,11 +7,19 @@ checksum=894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f
 build="${SPICE_BUILD_DIR:-$module/.native-build}"
 mkdir -p "$build"
 build="$(cd "$build" && pwd)"
+command -v flock >/dev/null || { echo "flock required" >&2; exit 1; }
+exec 9>"$build/.build.lock"
+flock -x 9
 export TMPDIR="$build/tmp"
 mkdir -p "$TMPDIR"
 archive="${NGSPICE_ARCHIVE:-$build/ngspice-$version.tar.gz}"
 if [[ ! -f "$archive" ]]; then
-    curl -fL --retry 2 "https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/$version/ngspice-$version.tar.gz" -o "$archive"
+    tmp_archive=$(mktemp "$archive.part.XXXXXX")
+    trap 'rm -f "$tmp_archive"' EXIT
+    curl -fL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 600 "https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/$version/ngspice-$version.tar.gz" -o "$tmp_archive"
+    echo "$checksum  $tmp_archive" | sha256sum --check
+    mv "$tmp_archive" "$archive"
+    trap - EXIT
 fi
 echo "$checksum  $archive" | sha256sum --check
 source="$build/ngspice-$version"
@@ -21,10 +29,13 @@ if [[ -f "$source/.logiclabs-patched" && "$(cat "$source/.logiclabs-patched")" !
 fi
 if [[ ! -f "$source/.logiclabs-patched" ]]; then
     if [[ -e "$source" ]]; then echo "Remove incomplete source directory: $source" >&2; exit 1; fi
-    mkdir -p "$source"
-    tar -xzf "$archive" --strip-components=1 -C "$source"
-    (cd "$source"; patch -p1 < "$module/third_party/ngspice-47-android.patch")
-    printf "%s\n" "$patch_hash" > "$source/.logiclabs-patched"
+    stage=$(mktemp -d "$build/.source.XXXXXX")
+    trap 'rm -rf "$stage"' EXIT
+    tar -xzf "$archive" --strip-components=1 -C "$stage"
+    (cd "$stage"; patch -p1 < "$module/third_party/ngspice-47-android.patch")
+    printf "%s\n" "$patch_hash" > "$stage/.logiclabs-patched"
+    mv "$stage" "$source"
+    trap - EXIT
 fi
 
 target="${1:-android}"
