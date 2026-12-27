@@ -105,6 +105,8 @@ class SimulationController(private val scope: CoroutineScope, private val engine
             } catch (e: CancellationException) {
                 publishIfCurrent(version, SimulationStatus.Finished(SimulationResult.Failure(FailureKind.CANCELLED, "Analysis cancelled")))
                 throw e
+            } catch (e: LinkageError) {
+                publishIfCurrent(version, SimulationStatus.Finished(SimulationResult.Failure(FailureKind.ENGINE_ERROR, e.message ?: "Engine linkage failure")))
             } catch (e: Exception) {
                 publishIfCurrent(version, SimulationStatus.Finished(SimulationResult.Failure(FailureKind.ENGINE_ERROR, e.message ?: "Engine error")))
             }
@@ -124,7 +126,10 @@ class SimulationController(private val scope: CoroutineScope, private val engine
     }
 
     /** Waits for the engine's cooperative/native cleanup, not just cancellation request. */
-    suspend fun stop() { active?.cancelAndJoin() }
+    suspend fun stop() {
+        val job = synchronized(this) { active }
+        withContext(NonCancellable) { job?.cancelAndJoin() }
+    }
 
     /** Immediately reject new work and request cancellation, including from non-suspending owners. */
     @Synchronized
@@ -144,13 +149,17 @@ class SimulationController(private val scope: CoroutineScope, private val engine
         }
     }
 
-    /** On circuit edits: stop the previous analysis before invalidating its results. */
+    /** Immediately hide results and request cancellation from a non-suspending editor callback. */
+    @Synchronized
+    fun requestInvalidation() {
+        generation++
+        mutableStatus.value = SimulationStatus.Idle
+        active?.cancel()
+    }
+
+    /** Invalidate immediately and wait for the captured analysis to clean up. */
     suspend fun invalidate() {
-        val invalidated = synchronized(this) {
-            generation++
-            mutableStatus.value = SimulationStatus.Idle
-            active?.also { it.cancel() }
-        }
-        invalidated?.cancelAndJoin()
+        val invalidated = synchronized(this) { requestInvalidation(); active }
+        withContext(NonCancellable) { invalidated?.cancelAndJoin() }
     }
 }

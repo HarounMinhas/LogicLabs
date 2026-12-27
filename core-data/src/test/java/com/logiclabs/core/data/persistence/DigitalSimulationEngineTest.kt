@@ -73,6 +73,15 @@ class DigitalSimulationEngineTest {
         controller.close()
     }
 
+    @Test fun `distinguishes invalid tick counts from resource limits`() = runBlocking {
+        val engine = DigitalSimulationEngine()
+        val model = LegacyProjectMigration.migrate(ProjectPersistence.serialize(BreadboardCircuit()))
+        for (ticks in listOf(Int.MIN_VALUE, -1, 0)) {
+            assertEquals(FailureKind.INVALID_INPUT, (engine.analyze(model, AnalysisRequest.DigitalSteps(ticks)) as SimulationResult.Failure).kind)
+        }
+        assertEquals(FailureKind.LIMIT, (engine.analyze(model, AnalysisRequest.DigitalSteps(1001)) as SimulationResult.Failure).kind)
+    }
+
     @Test fun `rejects timed clock and analog components`() = runBlocking {
         val engine = DigitalSimulationEngine()
         val board = BreadboardCircuit()

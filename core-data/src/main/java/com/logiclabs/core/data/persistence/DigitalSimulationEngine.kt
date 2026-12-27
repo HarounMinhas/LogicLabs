@@ -13,7 +13,8 @@ class DigitalSimulationEngine : SimulationEngine {
     override suspend fun analyze(circuit: CircuitModel, request: AnalysisRequest): SimulationResult {
         if (request !is AnalysisRequest.DigitalSteps)
             return SimulationResult.Failure(FailureKind.NOT_SUPPORTED, "Only discrete digital steps are supported")
-        if (request.ticks !in 1..1000) return SimulationResult.Failure(FailureKind.LIMIT, "Ticks must be in 1..1000")
+        if (request.ticks < 1) return SimulationResult.Failure(FailureKind.INVALID_INPUT, "Ticks must be positive")
+        if (request.ticks > 1000) return SimulationResult.Failure(FailureKind.LIMIT, "At most 1000 ticks are supported")
         val board = try { Ad200SimulationMapping.createBoard(circuit) } catch (e: IllegalArgumentException) {
             return SimulationResult.Failure(FailureKind.INVALID_INPUT, e.message ?: "Invalid AD-200 model")
         }

@@ -40,8 +40,8 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (digital) "Fresh unstepped board; evaluations have no physical duration. Running clocks and analog parts are unsupported."
                      else "Fresh unstepped board; fixed-step approximation with uncharged capacitors and no DC bias. Digital ICs are unsupported.")
-                OutlinedTextField(count, { count = it; showResult = false; error = null }, label = { Text(if (digital) "Evaluations (1–1000)" else "Steps (1–1000)") }, enabled = !running)
-                if (!digital) OutlinedTextField(step, { step = it; showResult = false; error = null }, label = { Text("Step (seconds)") }, enabled = !running)
+                OutlinedTextField(count, { count = it; controller.requestInvalidation(); showResult = false; error = null }, label = { Text(if (digital) "Evaluations (1–1000)" else "Steps (1–1000)") }, enabled = !running)
+                if (!digital) OutlinedTextField(step, { step = it; controller.requestInvalidation(); showResult = false; error = null }, label = { Text("Step (seconds)") }, enabled = !running)
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (showResult) when (val current = status) {

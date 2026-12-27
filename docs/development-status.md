@@ -749,3 +749,62 @@ unchanged.
   Backlog structural check PASS (150 tasks).
   Android/native/APK/device/security/license/release gates NOT RUN. Next: finish
   focused tests and implement remaining M-05 fields and integration.
+
+
+## 2026-12-27 — C-05 synchronous invalidation increment
+
+- Integrated remote checkpoint `42b53cc015eefe35ff8476d941a3de4cef482faf`
+  with the earlier local metadata commit, preserving both histories. Snapshot
+  count/step changes now synchronously invalidate controller results and request
+  cancellation; cleanup remains serialized. Controller stop reads the active job
+  under the same lock as start. C-05 remains PARTIAL: automatic topology, project
+  and instrument invalidation and debounce remain open; C-03 and C-04 remain
+  PARTIAL. No device or full integration validation claimed.
+- PASS focused JVM: `/workspace/toolchains/gradle-8.14/bin/gradle -p jvm-build
+  --offline --console=plain --max-workers=2 :core-circuit:test --tests
+  '*SimulationControllerTest'`: 9 tests, zero failures/errors/skips (JUnit XML).
+  Android compilation NOT COMPLETED: stopped during Gradle configuration after
+  the Android metrics directory warning. Native/APK/device/security/license/release gates
+  NOT RUN. Next: connect editor mutations and debounce, then complete typed status
+  and lifecycle coverage. Prior GitHub push denied HTTP 403; no retry attempted.
+
+
+## 2026-12-27 — C-04 error recovery increment
+
+- Based on local `d4a371c`, remote feature `42b53cc`. Nonpositive digital
+  steps now report invalid input and counts above 1000 report a resource limit.
+  Controller catches linkage failures as engine errors, permitting reset and
+  subsequent requests. C-04 remains PARTIAL; native-specific classification
+  and comprehensive cross-engine/UI status and lifecycle coverage remain open.
+- PASS focused offline JDK 17 Gradle `-p jvm-build :jvm-data:test --tests
+  '*DigitalSimulationEngineTest'`: 6 tests; `:core-circuit:test --tests
+  '*SimulationControllerTest'`: 10 tests. JUnit XML shows zero failures/errors/
+  skips. Backlog structural check PASS. Android compile is being rerun for the
+  preceding C-05 UI change; device, native, full regression, APK and release
+  gates NOT RUN. Prior push denial remains; no retry attempted.
+
+
+## 2026-12-27 — C-03 stop cleanup increment
+
+- Controller stop now waits for captured engine cleanup even when its caller is
+  cancelled, preventing a caller from treating cleanup as complete prematurely.
+  C-03 remains PARTIAL: broader ownership and Android runtime validation remain.
+- PASS focused offline JDK 17 Gradle `-p jvm-build :core-circuit:test --tests
+  '*SimulationControllerTest'`: 11 tests, zero failures/errors/skips (JUnit XML).
+  No device, native, full regression, APK or release validation.
+
+
+## 2026-12-27 — C-05 cleanup and compilation checkpoint
+
+- Invalidation now waits for engine cleanup despite cancellation of the caller;
+  the result is cleared immediately and new work remains blocked until cleanup.
+  Automatic topology/project/instrument invalidation and debounce remain open;
+  C-05 remains PARTIAL. C-03 and C-04 also remain PARTIAL.
+- PASS focused offline JDK 17 Gradle `-p jvm-build :core-circuit:test --tests
+  '*SimulationControllerTest'`: 12 tests, zero failures/errors/skips (JUnit XML).
+  PASS targeted Android `:feature-breadboard:compileDebugKotlin` on the preceding
+  C-05 snapshot-setting UI increment: 36 tasks, 7 executed. First preflight used
+  a nonexistent default SDK; the corrected `/workspace/android-sdk` preflight
+  passed. The first compilation attempt failed Android location initialization
+  with `ANDROID_PREFS_ROOT`; removing that override succeeded. Device, native,
+  full integration, APK and release validation NOT RUN.

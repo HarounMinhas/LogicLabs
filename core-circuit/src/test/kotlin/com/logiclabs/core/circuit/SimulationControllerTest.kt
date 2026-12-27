@@ -101,6 +101,53 @@ class SimulationControllerTest {
         assertEquals(SimulationStatus.Idle, controller.status.value)
     }
 
+    @Test fun invalidationWaitsForCleanupWhenCallerIsCancelled() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val cleanup = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val controller = SimulationController(this, listOf(engine {
+            entered.complete(Unit)
+            try { awaitCancellation() } finally { withContext(NonCancellable) {
+                cleanup.complete(Unit)
+                release.await()
+            } }
+        }))
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        withTimeout(5000) { entered.await() }
+        val invalidation = launch { controller.invalidate() }
+        withTimeout(5000) { cleanup.await() }
+        invalidation.cancel()
+        assertFalse(invalidation.isCompleted)
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        release.complete(Unit)
+        withTimeout(5000) { invalidation.join() }
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+        controller.close()
+    }
+
+    @Test fun synchronousInvalidationHidesResultsAndBlocksUntilCleanup() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val cleanup = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val controller = SimulationController(this, listOf(engine {
+            entered.complete(Unit)
+            try { awaitCancellation() } finally { withContext(NonCancellable) {
+                cleanup.complete(Unit)
+                release.await()
+            } }
+        }))
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        withTimeout(5000) { entered.await() }
+        controller.requestInvalidation()
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+        withTimeout(5000) { cleanup.await() }
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        release.complete(Unit)
+        withTimeout(5000) { controller.invalidate() }
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+    }
+
     @Test fun closeWaitsForCleanupAndPermanentlyRejectsStarts() = runBlocking {
         val entered = CompletableDeferred<Unit>()
         val cleaned = CompletableDeferred<Unit>()
@@ -131,6 +178,46 @@ class SimulationControllerTest {
         withTimeout(5000) { controller.close() }
         assertTrue(cleaned.isCompleted)
         assertEquals(SimulationStatus.Idle, controller.status.value)
+    }
+
+    @Test fun stopWaitsForCleanupEvenWhenCallerIsCancelled() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val cleanupStarted = CompletableDeferred<Unit>()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        val controller = SimulationController(this, listOf(engine {
+            entered.complete(Unit)
+            try { awaitCancellation() } finally { withContext(NonCancellable) {
+                cleanupStarted.complete(Unit)
+                releaseCleanup.await()
+            } }
+        }))
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        withTimeout(5000) { entered.await() }
+        val stopping = launch { controller.stop() }
+        withTimeout(5000) { cleanupStarted.await() }
+        stopping.cancel()
+        assertFalse(stopping.isCompleted)
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        releaseCleanup.complete(Unit)
+        withTimeout(5000) { stopping.join() }
+        assertTrue(stopping.isCompleted)
+        controller.close()
+    }
+
+    @Test fun linkageFailureProducesRecoverableEngineError() = runBlocking {
+        var calls = 0
+        val controller = SimulationController(this, listOf(engine {
+            if (calls++ == 0) throw UnsatisfiedLinkError("native symbol unavailable")
+            SimulationResult.Success(emptyList())
+        }))
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        val first = withTimeout(5000) { controller.status.first { it is SimulationStatus.Finished } } as SimulationStatus.Finished
+        assertEquals(FailureKind.ENGINE_ERROR, (first.result as SimulationResult.Failure).kind)
+        controller.invalidate()
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        val second = withTimeout(5000) { controller.status.first { it is SimulationStatus.Finished } } as SimulationStatus.Finished
+        assertTrue(second.result is SimulationResult.Success)
+        controller.close()
     }
 
     @Test fun refusesAlreadyCancelledScope() = runBlocking {
