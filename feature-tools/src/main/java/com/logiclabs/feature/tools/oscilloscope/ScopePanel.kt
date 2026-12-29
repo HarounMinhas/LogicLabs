@@ -51,6 +51,7 @@ fun ScopePanel(
     circuit: BreadboardCircuit,
     settings: ScopeSettings,
     modifier: Modifier = Modifier,
+    circuitVersion: Int = 0,
     onSample: (() -> Unit)? = null
 ) {
     // Frame counter handed to OscilloscopeView as its redraw key: OscilloscopeBuffer is
@@ -59,13 +60,15 @@ fun ScopePanel(
 
     var previousInterval by remember(circuit) { androidx.compose.runtime.mutableFloatStateOf(settings.acquisitionIntervalMs) }
     var acquisitionRevision by remember(circuit) { mutableIntStateOf(0) }
-    LaunchedEffect(circuit, settings.probe1Socket, settings.probe2Socket, settings.acquisitionIntervalMs) {
+    var previousCircuitVersion by remember(circuit) { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    LaunchedEffect(circuit, circuitVersion, settings.probe1Socket, settings.probe2Socket, settings.acquisitionIntervalMs) {
         val intervalChanged = previousInterval != settings.acquisitionIntervalMs
-        if (updateScopeAcquisition(circuit, settings.probe1Socket, settings.probe2Socket, intervalChanged)) {
+        if (updateScopeAcquisition(circuit, settings.probe1Socket, settings.probe2Socket, intervalChanged, previousCircuitVersion != circuitVersion)) {
             acquisitionRevision++
             frame++
         }
         previousInterval = settings.acquisitionIntervalMs
+        previousCircuitVersion = circuitVersion
     }
 
     LaunchedEffect(settings.running, settings.acquisitionIntervalMs, circuit) {
@@ -134,12 +137,12 @@ fun ScopePanel(
 }
 
 /** Discard only traces whose source or sampling period changed. */
-internal fun updateScopeAcquisition(circuit: BreadboardCircuit, probe1: Int?, probe2: Int?, intervalChanged: Boolean): Boolean {
+internal fun updateScopeAcquisition(circuit: BreadboardCircuit, probe1: Int?, probe2: Int?, intervalChanged: Boolean, circuitChanged: Boolean = false): Boolean {
     val changed1 = circuit.probe1Socket != probe1
     val changed2 = circuit.probe2Socket != probe2
-    if (changed1 || intervalChanged) circuit.scopeCh1.clear()
-    if (changed2 || intervalChanged) circuit.scopeCh2.clear()
+    if (changed1 || intervalChanged || circuitChanged) circuit.scopeCh1.clear()
+    if (changed2 || intervalChanged || circuitChanged) circuit.scopeCh2.clear()
     circuit.probe1Socket = probe1
     circuit.probe2Socket = probe2
-    return changed1 || changed2 || intervalChanged
+    return changed1 || changed2 || intervalChanged || circuitChanged
 }

@@ -32,6 +32,7 @@ import com.logiclabs.feature.tools.oscilloscope.rememberScopeSettings
 @Composable
 fun ScopeSheet(
     circuit: BreadboardCircuit,
+    circuitVersion: Int,
     onDismiss: () -> Unit,
     onSample: () -> Unit
 ) {
@@ -53,6 +54,7 @@ fun ScopeSheet(
             ScopePanel(
                 circuit = circuit,
                 settings = settings,
+                circuitVersion = circuitVersion,
                 modifier = Modifier
                     .fillMaxWidth()
                     // The controls plus two probe racks exceed a short screen; scroll
