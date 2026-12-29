@@ -12,7 +12,7 @@ data class ProjectLocalModel(val id: String, val version: Int, val source: Strin
 
 /** Optional project metadata around an LLCP circuit; it does not change legacy editor saves. */
 data class SharedProject(val circuit: CircuitModel, val title: String, val description: String,
-    val localModels: List<ProjectLocalModel> = emptyList())
+    val localModels: List<ProjectLocalModel> = emptyList(), val settings: ProjectSettings = ProjectSettings())
 
 object SharedProjectCodec {
     private const val MAGIC = 0x4c4c5052 // LLPR
@@ -27,7 +27,12 @@ object SharedProjectCodec {
         val description = encodeText(project.description)
         require(project.localModels.size <= MAX_MODELS) { "Too many local models" }
         require(project.localModels.distinctBy { it.id to it.version }.size == project.localModels.size) { "Duplicate local model" }
-        var total = (if (project.localModels.isEmpty()) 20L else 24L) + circuit.size + title.size + description.size
+        val hasSettings = project.settings != ProjectSettings()
+        val settingsBytes = if (hasSettings) ByteArrayOutputStream().also { bytes ->
+            DataOutputStream(bytes).use { ProjectSettingsCodec.write(it, project.settings) }
+        }.toByteArray() else byteArrayOf()
+        val version = if (hasSettings) 3 else if (project.localModels.isEmpty()) 1 else 2
+        var total = (if (version == 1) 20L else 24L) + circuit.size + title.size + description.size + settingsBytes.size
         val models = project.localModels.map { model ->
             require(model.id.isNotBlank() && model.version > 0 && model.source.isNotBlank()) { "Invalid local model metadata" }
             val id = encodeText(model.id)
@@ -41,12 +46,12 @@ object SharedProjectCodec {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
             out.writeInt(MAGIC)
-            out.writeInt(if (models.isEmpty()) 1 else 2)
+            out.writeInt(version)
             for (field in listOf(title, description, circuit)) {
                 out.writeInt(field.size)
                 out.write(field)
             }
-            if (models.isNotEmpty()) {
+            if (version >= 2) {
                 out.writeInt(models.size)
                 models.forEachIndexed { index, (id, source, content) ->
                     out.writeInt(id.size); out.write(id)
@@ -55,6 +60,7 @@ object SharedProjectCodec {
                     out.writeInt(content.size); out.write(content)
                 }
             }
+            if (version >= 3) out.write(settingsBytes)
         }
         return bytes.toByteArray()
     }
@@ -65,11 +71,11 @@ object SharedProjectCodec {
         try {
             require(input.readInt() == MAGIC) { "Unknown project format" }
             val version = input.readInt()
-            require(version in 1..2) { "Unknown project version" }
+            require(version in 1..3) { "Unknown project version" }
             val title = decodeText(input.field(MAX_TEXT))
             val description = decodeText(input.field(MAX_TEXT))
             val circuit = CircuitProjectCodec.decode(input.field(MAX_BYTES))
-            val models = if (version == 2) {
+            val models = if (version >= 2) {
                 val count = input.readInt()
                 require(count in 0..MAX_MODELS) { "Invalid local model count" }
                 List(count) {
@@ -81,10 +87,13 @@ object SharedProjectCodec {
                     ProjectLocalModel(id, modelVersion, source, content)
                 }.also { require(it.distinctBy { model -> model.id to model.version }.size == it.size) { "Duplicate local model" } }
             } else emptyList()
+            val settings = if (version >= 3) ProjectSettingsCodec.read(input) else ProjectSettings()
             require(input.read() == -1) { "Trailing project data" }
-            return SharedProject(circuit, title, description, models)
+            return SharedProject(circuit, title, description, models, settings)
         } catch (e: EOFException) {
             throw IllegalArgumentException("Truncated project", e)
+        } catch (e: CharacterCodingException) {
+            throw IllegalArgumentException("Invalid project UTF-8", e)
         }
     }
 

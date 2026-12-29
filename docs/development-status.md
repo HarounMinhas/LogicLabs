@@ -883,3 +883,15 @@ unchanged.
   configuration passed. No device, native, full regression, APK, security,
   license or release validation. Next: C-05 instrument integration and targeted
   debounce, followed by remaining C-03/C-04.
+
+## 2026-12-29 — M-05 analysis and scope settings
+
+- Based on `3d4533cb1e25a81d3beae390413142880b6377ab`. LLPR v3 stores
+  typed OP/digital/transient/AC/DC settings and AD-200 oscilloscope controls,
+  with bounded sockets and validated values; v1/v2 remain readable. M-05 remains
+  PARTIAL: editor adoption, other instruments and local model validation/use.
+- PASS JDK 17 offline Gradle `-p jvm-build :jvm-data:test --tests
+  '*SharedProjectCodecTest'`: 6 tests, zero failures/errors/skips; changed
+  production and test Kotlin compiled. Full regression, Android/native/APK,
+  device, security, license and release validation NOT RUN. Next: safe model
+  validation and lossless file/editor integration.

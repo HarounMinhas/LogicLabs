@@ -77,7 +77,7 @@ circuit using a distinct `LLPR` header and version 1. It validates strict UTF-8,
 field lengths, the embedded circuit and trailing data before returning. Total size
 is limited to 16 MiB and each metadata field to 4096 UTF-8 bytes. Existing LLCP
 v1/v2 and legacy saves are unchanged. This in-memory codec is not yet wired to
-the editor or file flow; analysis and instrument settings remain unimplemented; v2 adds local model content below.
+the editor or file flow; v2 adds local model content and v3 adds analysis and scope settings below.
 
 ## Shared project envelope v2 (M-05 increment)
 
@@ -88,3 +88,14 @@ bytes; content to 1 MiB; count to 128; total envelope to 16 MiB. Duplicate
 ID/version pairs are rejected. V1 remains readable and is written for projects
 without local models. Model text is untrusted data and is neither validated as
 SPICE nor executed by this codec; editor integration and settings remain open.
+
+## Shared project envelope v3 (M-05 increment)
+
+LLPR v3 appends optional typed analysis and AD-200 oscilloscope settings after
+the v2 model list. Supported analyses are operating point, digital steps,
+transient, AC and DC sweep. Scope stores time/div, volts/div, channel selection,
+two optional socket indices and acquisition interval; run state is not restored.
+The decoder rejects unknown tags, invalid flags, non-finite or invalid settings
+and out-of-range sockets. V1 and v2 remain readable and are emitted when no
+settings require v3. This is an in-memory codec; editor/file adoption, model
+validation and other instruments remain open.

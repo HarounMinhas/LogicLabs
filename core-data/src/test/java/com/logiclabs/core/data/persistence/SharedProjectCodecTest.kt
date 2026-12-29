@@ -1,5 +1,7 @@
 package com.logiclabs.core.data.persistence
 
+import com.logiclabs.core.circuit.AnalysisRequest
+import com.logiclabs.core.circuit.SweepScale
 import com.logiclabs.core.circuit.CircuitModel
 import com.logiclabs.core.circuit.ElectricalNode
 import org.junit.Assert.*
@@ -21,7 +23,7 @@ class SharedProjectCodecTest {
             assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.copyOf(length)) }
         }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes + 0) }
-        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.clone().apply { this[7] = 3 }) }
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.clone().apply { this[7] = 4 }) }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.clone().apply { this[12] = -1 }) }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(title = "µ".repeat(2049))) }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(title = "\uD800")) }
@@ -49,5 +51,38 @@ class SharedProjectCodecTest {
             listOf(model.copy(content = "x".repeat(1024 * 1024 + 1))), List(129) { model.copy(id = "$it") })) {
             assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(localModels = models)) }
         }
+    }
+    @Test fun analysisAndScopeSettingsRoundTrip() {
+        val scope = ProjectScopeSettings(10.0, 5.0, ProjectScopeChannels.DUAL, 7, null, 1.0)
+        val analyses = listOf(AnalysisRequest.OperatingPoint, AnalysisRequest.DigitalSteps(12),
+            AnalysisRequest.Transient(0.1, 10.0, 0.05, true),
+            AnalysisRequest.AcSweep(SweepScale.OCTAVE, 25, 1.0, 1000.0),
+            AnalysisRequest.DcSweep("V1", 5.0, 0.0, -0.5))
+        for (analysis in analyses) {
+            val original = project.copy(settings = ProjectSettings(analysis, scope),
+                localModels = listOf(ProjectLocalModel("d", 1, "source", ".model D D(IS=1e-14)")))
+            val bytes = SharedProjectCodec.encode(original)
+            assertEquals(3, bytes[7].toInt())
+            assertEquals(original, SharedProjectCodec.decode(bytes))
+            for (length in bytes.indices) assertThrows(IllegalArgumentException::class.java) {
+                SharedProjectCodec.decode(bytes.copyOf(length))
+            }
+        }
+    }
+
+    @Test fun invalidSettingsAreRejected() {
+        val scope = ProjectScopeSettings(10.0, 5.0, ProjectScopeChannels.CH1, 0, null, 1.0)
+        for (settings in listOf(ProjectSettings(AnalysisRequest.DigitalSteps(0)),
+            ProjectSettings(AnalysisRequest.Transient(Double.NaN, 1.0)),
+            ProjectSettings(AnalysisRequest.AcSweep(SweepScale.LINEAR, 1, 10.0, 1.0)),
+            ProjectSettings(AnalysisRequest.DcSweep("V1", 0.0, 1.0, -1.0)),
+            ProjectSettings(scope = scope.copy(probe1Socket = 2048)),
+            ProjectSettings(scope = scope.copy(voltsPerDivision = Double.POSITIVE_INFINITY)))) {
+            assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(settings = settings)) }
+        }
+        val bytes = SharedProjectCodec.encode(project.copy(settings = ProjectSettings(scope = scope)))
+        // A v3 project with no analysis starts settings after the empty model count.
+        val scopeFlag = bytes.size - 34
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.clone().apply { this[scopeFlag] = 2 }) }
     }
 }
