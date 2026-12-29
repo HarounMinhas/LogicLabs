@@ -1024,3 +1024,15 @@ unchanged.
   compile failed because the test changed during compilation; sequential retry
   passed. Device, native, full integration, APK and release gates NOT RUN.
   Next: C-05 remaining instrument/editor integration and C-03 lifecycle coverage.
+
+
+## 2026-12-29 — C-05 scope stale-frame suppression
+
+- Based on `3bcf8071c0214a16be0648f95a48b803d3451c22`. Scope display and
+  frequency select empty buffers while their probe, interval or editor revision
+  has not yet been applied; unaffected probe channels remain visible. C-05 remains
+  PARTIAL: other instruments and Android/UI validation remain outstanding.
+- PASS offline `:feature-tools:testDebugUnitTest --tests '*ScopeAcquisitionTest'
+  :feature-tools:compileDebugKotlin`: 2 tests, zero failures/skips. Device, native,
+  full integration, APK and release gates NOT RUN. Next: broader instrument
+  integration and actual lifecycle/UI validation for C-03/C-05.

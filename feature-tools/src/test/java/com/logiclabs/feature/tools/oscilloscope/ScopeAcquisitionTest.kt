@@ -26,4 +26,11 @@ class ScopeAcquisitionTest {
         assertEquals(0L, board.scopeCh1.totalSamples)
         assertEquals(0L, board.scopeCh2.totalSamples)
     }
+    @Test fun staleChannelIsHiddenUntilItsInputsAreApplied() {
+        assertFalse(scopeChannelReady(false, 1, 1))
+        assertFalse(scopeChannelReady(true, 1, 2))
+        assertTrue(scopeChannelReady(true, 2, 2))
+        assertTrue(scopeChannelReady(true, null, null))
+    }
+
 }
