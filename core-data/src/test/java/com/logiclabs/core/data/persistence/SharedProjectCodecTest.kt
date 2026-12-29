@@ -85,4 +85,12 @@ class SharedProjectCodecTest {
         val scopeFlag = bytes.size - 34
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.clone().apply { this[scopeFlag] = 2 }) }
     }
+    @Test fun storedModelsRequireExplicitValidationBeforeUse() {
+        val valid = project.copy(localModels = listOf(ProjectLocalModel("id", 1, "source", ".model D1 D(IS=1e-14)")))
+        val decoded = SharedProjectCodec.decode(SharedProjectCodec.encode(valid))
+        assertEquals("D1", SharedProjectCodec.validateLocalModels(decoded).single().name)
+        val unsupported = valid.copy(localModels = listOf(ProjectLocalModel("id", 1, "source", ".include file")))
+        assertEquals(unsupported, SharedProjectCodec.decode(SharedProjectCodec.encode(unsupported)))
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.validateLocalModels(unsupported) }
+    }
 }

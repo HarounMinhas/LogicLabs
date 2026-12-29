@@ -29,3 +29,13 @@ NOT IMPLEMENTED: manufacturer-model library, import wizard/pin mapping,
 subcircuits, vendor dialect conversion, .INCLUDE/.LIB resolution and project
 persistence. Future include resolution must be confined to authorized local
 files, reject path escapes and recursion, and preserve licenses/provenance.
+
+## Restricted local model validation increment
+
+`RestrictedSpiceModel` validates a single-line `.MODEL` subset: D, NPN, PNP,
+level-1 NMOS/PMOS and NJF, with explicitly allowlisted numeric parameters and
+case-insensitive duplicate-name checks. Expressions, includes, subcircuits and
+other dialects are rejected. `SharedProjectCodec.validateLocalModels` opts in to
+this validation; decoding older stored text remains lossless. The returned data
+is not yet used by the compiler or native engine. Built-in name collisions,
+comprehensive parameter coverage and electrical verification remain open.

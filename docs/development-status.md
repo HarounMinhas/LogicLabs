@@ -907,3 +907,16 @@ unchanged.
   :feature-tools:compileDebugKotlin`: 1 test, zero failures/skips. Device, full
   regression, native, APK and release gates NOT RUN. Next: targeted debounce and
   remaining instrument/editor integration.
+
+## 2026-12-29 — H-03/M-05 restricted model validation
+
+- Based on `b9c599345299f2ba9a8f99dc6344925dad33001a`. Added explicit
+  restricted single-line model validation and imported-name collision checking;
+  legacy local model text remains readable and is never executed by this path.
+  H-03/M-05 remain PARTIAL: compiler/editor integration, built-in name collisions,
+  broader dialects and real-engine electrical verification are open.
+- PASS JDK 17 offline Gradle `-p jvm-build :core-circuit:test --tests
+  '*RestrictedSpiceModelTest' :jvm-data:test --tests '*SharedProjectCodecTest'`:
+  2 and 7 tests respectively, zero failures/errors/skips; changed Kotlin compiled.
+  Full regression, native/APK/device/security/license/release gates NOT RUN.
+  Next: safe model/compiler integration and lossless editor/file adoption.

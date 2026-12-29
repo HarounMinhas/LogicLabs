@@ -1,6 +1,8 @@
 package com.logiclabs.core.data.persistence
 
 import com.logiclabs.core.circuit.CircuitModel
+import com.logiclabs.core.circuit.RestrictedModel
+import com.logiclabs.core.circuit.RestrictedSpiceModel
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -20,6 +22,10 @@ object SharedProjectCodec {
     private const val MAX_MODEL_CONTENT = 1024 * 1024
     private const val MAX_BYTES = 16 * 1024 * 1024
     private const val MAX_TEXT = 4096
+
+    /** Explicit validation; older envelopes may contain unsupported models and remain readable. */
+    fun validateLocalModels(project: SharedProject): List<RestrictedModel> =
+        RestrictedSpiceModel.parseUnique(project.localModels.map { it.content })
 
     fun encode(project: SharedProject): ByteArray {
         val circuit = CircuitProjectCodec.encode(project.circuit)
