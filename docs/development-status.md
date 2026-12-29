@@ -1110,3 +1110,18 @@ unchanged.
   --tests '*BoardAnalysisInvalidationTest' :feature-breadboard:compileDebugKotlin`:
   10 tests, zero failures/skips. Device, native, full integration, APK and release
   gates NOT RUN. Next: broader instrument integration and lifecycle acceptance.
+
+
+## 2026-12-29 — C-05 SPICE dialog setting invalidation
+
+- Based on `3ca66bf0623b248fd8e1328b73dec45ed06d1076`. SPICE dialog setting
+  edits now synchronously request invalidation through `clearResults()`,
+  matching the snapshot dialog's setting-edit behavior; stale results are
+  hidden and in-flight controller work is cancelled on any setting change.
+  C-05 remains PARTIAL: broader engine/instrument integration and device/UI
+  validation remain.
+- Android SDK is unavailable in the current environment, so
+  `:feature-breadboard:testDebugUnitTest` and `:feature-breadboard:compileDebugKotlin`
+  could not be executed here; no new feature-breadboard verification claim is
+  made. JVM core tests are unchanged. Next: C-03/C-04 broader cross-engine and
+  UI coverage, then device/UI validation when an SDK is available.
