@@ -42,6 +42,25 @@ internal fun SimulationResult.Failure.displayMessage(): String {
     return if (title == message) title else "$title — $message"
 }
 
+internal data class EngineUiState(
+    val capabilities: SimulationCapabilities?,
+    val available: Boolean,
+    val failure: SimulationResult.Failure?
+)
+
+internal fun readEngineUiState(engine: SimulationEngine): EngineUiState = try {
+    val capabilities = engine.capabilities
+    val available = engine.isAvailable
+    EngineUiState(capabilities, available, if (available) null else
+        SimulationResult.Failure(FailureKind.NOT_AVAILABLE, "Selected solver is unavailable"))
+} catch (e: CancellationException) {
+    throw e
+} catch (e: LinkageError) {
+    EngineUiState(null, false, SimulationResult.Failure(FailureKind.ENGINE_ERROR, e.message ?: "Engine linkage failure"))
+} catch (e: Exception) {
+    EngineUiState(null, false, SimulationResult.Failure(FailureKind.ENGINE_ERROR, e.message ?: "Engine error"))
+}
+
 internal class AnalysisLimitException(message: String) : Exception(message)
 
 internal fun preparationFailure(error: Exception): SimulationResult.Failure {
@@ -97,8 +116,9 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
     var showPhase by remember { mutableStateOf(false) }
     // Null identifies a separately imported netlist, which is independent of board edits.
     var resultVersion by remember { mutableStateOf<BoardAnalysisKey?>(null) }
+    val engineState = readEngineUiState(engine)
     val modes = listOf(AnalysisKind.OPERATING_POINT, AnalysisKind.TRANSIENT, AnalysisKind.AC, AnalysisKind.DC_SWEEP)
-        .filter { it in engine.capabilities.analyses }
+        .filter { it in (engineState.capabilities?.analyses ?: emptySet()) }
     suspend fun analyze(circuit: CircuitModel, request: AnalysisRequest): SimulationResult {
         val started = controller.start(circuit, request)
         if (!started) return (controller.status.value as? SimulationStatus.Finished)?.result
@@ -167,7 +187,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && !running && !exporting && engine.isAvailable) {
+        if (uri != null && !running && !exporting && engineState.available) {
             error = null; diagnostics = emptyList(); vectors = emptyList(); resultVersion = null; running = true
             runJob = scope.launch {
                 try {
@@ -178,7 +198,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
                     acceptResult(analyze(imported.circuit, imported.analysis), imported.analysis.kind,
                         listOf("Imported netlist only; the breadboard project is unchanged."))
                 } catch (e: CancellationException) {
-                    error = if (engine.isAvailable) "Import or analysis cancelled" else "Native session requires process restart"
+                    error = if (readEngineUiState(engine).available) "Import or analysis cancelled" else "Native session requires process restart"
                     throw e
                 }
                 catch (e: Exception) { error = e.message ?: "Import failed" }
@@ -191,8 +211,8 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
         title = { Text("SPICE analysis") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (!engine.isAvailable) Text("ngspice unavailable. Build the native libraries for this device; the existing educational simulation remains available.", color = MaterialTheme.colorScheme.error)
-                OutlinedButton(enabled = engine.isAvailable && !running && !exporting, onClick = {
+                engineState.failure?.let { Text(it.displayMessage(), color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(enabled = engineState.available && !running && !exporting, onClick = {
                     importLauncher.launch(arrayOf("*/*"))
                 }) { Text("Import and analyze local netlist") }
                 Text("Restricted SPICE: R/C/L, DC/AC V/I, E/G, one analysis. No external models or includes.",
@@ -311,7 +331,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
             }
         },
         confirmButton = {
-            TextButton(enabled = engine.isAvailable && mode in modes && !running && !exporting, onClick = {
+            TextButton(enabled = engineState.available && mode in modes && !running && !exporting, onClick = {
                 error = null; diagnostics = emptyList(); vectors = emptyList()
                 resultVersion = analysisKey
                 try {
@@ -341,7 +361,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
                         try {
                             acceptResult(analyze(circuit, request), requestedMode, projection.diagnostics)
                         } catch (e: CancellationException) {
-                            error = if (engine.isAvailable) "Analysis cancelled" else "Native session requires process restart"
+                            error = if (readEngineUiState(engine).available) "Analysis cancelled" else "Native session requires process restart"
                             throw e
                         }
                         catch (e: Exception) { error = e.message ?: "Analysis failed" }

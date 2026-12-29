@@ -26,7 +26,8 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
             CoroutineScope(Dispatchers.Default).launch { controller.close() }
         }
     }
-    val digital = AnalysisKind.DIGITAL_STEPS in engine.capabilities.analyses
+    val engineState = readEngineUiState(engine)
+    val digital = AnalysisKind.DIGITAL_STEPS in (engineState.capabilities?.analyses ?: emptySet())
     val status by controller.status.collectAsState()
     var count by remember { mutableStateOf(if (digital) "10" else "100") }
     var step by remember { mutableStateOf("0.001") }
@@ -87,8 +88,8 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
             finally { if (generation == runGeneration) preparing = false }
         }
     }
-    LaunchedEffect(autoRun, analysisKey, count, step) {
-        if (autoRun && engine.isAvailable) debouncer.schedule { startSnapshot() }
+    LaunchedEffect(autoRun, analysisKey, count, step, engineState.available) {
+        if (autoRun && engineState.available) debouncer.schedule { startSnapshot() }
         else debouncer.cancel()
     }
     AlertDialog(
@@ -98,6 +99,7 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (digital) "Fresh unstepped board; evaluations have no physical duration. Running clocks and analog parts are unsupported."
                      else "Fresh unstepped board; fixed-step approximation with uncharged capacitors and no DC bias. Digital ICs are unsupported.")
+                engineState.failure?.let { Text(it.displayMessage(), color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(count, { count = it; controller.requestInvalidation(); showResult = false; error = null }, label = { Text(if (digital) "Evaluations (1–1000)" else "Steps (1–1000)") }, enabled = !running)
                 if (!digital) OutlinedTextField(step, { step = it; controller.requestInvalidation(); showResult = false; error = null }, label = { Text("Step (seconds)") }, enabled = !running)
                 Row {
@@ -131,7 +133,7 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
             }
         },
         confirmButton = {
-            TextButton(enabled = !running && engine.isAvailable, onClick = {
+            TextButton(enabled = !running && engineState.available, onClick = {
                 debouncer.cancel()
                 startSnapshot()
             }) { Text("Run") }

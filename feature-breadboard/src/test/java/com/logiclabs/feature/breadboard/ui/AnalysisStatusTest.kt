@@ -34,4 +34,27 @@ class AnalysisStatusTest {
         } catch (_: kotlinx.coroutines.CancellationException) { }
     }
 
+    @Test fun engineMetadataFailuresRemainTypedAndRecoverable() {
+        var fail = true
+        var failAvailability = true
+        val engine = object : SimulationEngine {
+            override val capabilities: SimulationCapabilities get() {
+                if (fail) throw UnsatisfiedLinkError("missing symbol")
+                return SimulationCapabilities(setOf(AnalysisKind.OPERATING_POINT))
+            }
+            override val isAvailable: Boolean get() {
+                if (failAvailability) throw IllegalStateException("availability failed")
+                return true
+            }
+            override suspend fun analyze(circuit: CircuitModel, request: AnalysisRequest) = SimulationResult.Success(emptyList())
+        }
+        assertEquals(FailureKind.ENGINE_ERROR, readEngineUiState(engine).failure?.kind)
+        assertFalse(readEngineUiState(engine).available)
+        fail = false
+        assertEquals(FailureKind.ENGINE_ERROR, readEngineUiState(engine).failure?.kind)
+        failAvailability = false
+        assertTrue(readEngineUiState(engine).available)
+        assertNull(readEngineUiState(engine).failure)
+    }
+
 }

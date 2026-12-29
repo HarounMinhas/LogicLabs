@@ -1072,3 +1072,15 @@ unchanged.
   '*NativeStatusClassificationTest' :core-spice:compileDebugKotlin`: 4 tests,
   zero failures/skips. Native worker execution, Android runtime, full integration,
   APK and release gates NOT RUN. Next: C-05 broader instrument integration.
+
+
+## 2026-12-29 — C-04 engine metadata in dialogs
+
+- Based on `7c630c12d6027d767f4d28746c57738a8716175b`. Snapshot and SPICE
+  dialogs classify capability and availability getter failures without crashing
+  or silently substituting engines; availability recovery permits later runs.
+  C-04 remains PARTIAL: full engine/UI state and Android runtime acceptance remain.
+- PASS offline `:feature-breadboard:testDebugUnitTest --tests '*AnalysisStatusTest'
+  :feature-breadboard:compileDebugKotlin`: 4 tests, zero failures/skips. Android
+  runtime, native, full integration, APK and release gates NOT RUN. Next: C-05
+  broader instrument integration and C-03 lifecycle acceptance.
