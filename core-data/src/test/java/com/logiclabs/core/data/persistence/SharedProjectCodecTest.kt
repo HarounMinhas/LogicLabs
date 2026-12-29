@@ -93,4 +93,15 @@ class SharedProjectCodecTest {
         assertEquals(unsupported, SharedProjectCodec.decode(SharedProjectCodec.encode(unsupported)))
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.validateLocalModels(unsupported) }
     }
+    @Test fun legacyEnvelopeBridgeRejectsDataTheEditorWouldLose() {
+        val board = SerializedProject(id = "project", title = "Board", timestampMillis = 42,
+            chips = emptyList(), wires = emptyList(), switches = emptyList())
+        val envelope = LegacyProjectMigration.toEnvelope(board)
+        val decoded = SharedProjectCodec.decode(SharedProjectCodec.encode(envelope))
+        assertEquals(board, LegacyProjectMigration.fromEnvelope(decoded))
+        val unsupported = listOf(envelope.copy(description = "notes"), envelope.copy(title = "changed"),
+            envelope.copy(localModels = listOf(ProjectLocalModel("m", 1, "source", ".model D D(IS=1)"))),
+            envelope.copy(settings = ProjectSettings(AnalysisRequest.OperatingPoint)))
+        unsupported.forEach { assertThrows(IllegalArgumentException::class.java) { LegacyProjectMigration.fromEnvelope(it) } }
+    }
 }

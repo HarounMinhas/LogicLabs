@@ -920,3 +920,17 @@ unchanged.
   2 and 7 tests respectively, zero failures/errors/skips; changed Kotlin compiled.
   Full regression, native/APK/device/security/license/release gates NOT RUN.
   Next: safe model/compiler integration and lossless editor/file adoption.
+
+## 2026-12-29 — M-05 legacy repository envelope bridge
+
+- Based on `869a200c7ed19470c2985f6efad53b66a335c336`. Repository methods
+  export saved legacy boards as LLPR and import only losslessly representable
+  envelopes as fresh projects; conversion completes before the save. M-05 stays
+  PARTIAL: file-picker/editor UI and saving settings/models in the editor remain
+  open; unsupported envelope data is explicitly rejected, not discarded.
+- PASS offline JDK 17 Gradle `-p jvm-build :jvm-data:test --tests
+  '*SharedProjectCodecTest'`: 8 tests, zero failures/errors/skips. PASS offline
+  root `:core-data:compileDebugKotlin` with Android SDK 35; Kotlin daemon startup
+  reported a transient error before successful compilation. Backlog check PASS.
+  Full regression, native/APK/device/security/license/release gates NOT RUN.
+  Next: integrate a lossless editor/file flow for settings and local models.

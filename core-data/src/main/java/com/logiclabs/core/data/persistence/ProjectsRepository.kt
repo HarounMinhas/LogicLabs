@@ -175,6 +175,18 @@ class ProjectsRepository(context: Context) {
         save(project.copy(id = ""))
     }
 
+    /** Export an LLPR envelope without modifying the saved board. */
+    suspend fun exportEnvelope(id: String): ByteArray? = withContext(Dispatchers.IO) {
+        val project = load(id) ?: return@withContext null
+        SharedProjectCodec.encode(LegacyProjectMigration.toEnvelope(project))
+    }
+
+    /** Validate and convert fully before creating a fresh legacy project. */
+    suspend fun importEnvelope(bytes: ByteArray): StoredProject = withContext(Dispatchers.IO) {
+        val project = LegacyProjectMigration.fromEnvelope(SharedProjectCodec.decode(bytes))
+        save(project.copy(id = ""))
+    }
+
     // -- Draft (autosave / crash recovery) -----------------------------------
 
     suspend fun saveDraft(project: SerializedProject) {

@@ -99,3 +99,11 @@ The decoder rejects unknown tags, invalid flags, non-finite or invalid settings
 and out-of-range sockets. V1 and v2 remain readable and are emitted when no
 settings require v3. This is an in-memory codec; editor/file adoption, model
 validation and other instruments remain open.
+
+## Legacy editor repository bridge
+
+`ProjectsRepository.exportEnvelope` wraps a saved legacy board in LLPR.
+`importEnvelope` validates and converts before saving a new board. It rejects
+description, local models, settings and a title inconsistent with the embedded
+legacy layout, rather than losing fields the legacy editor cannot represent.
+These methods are not yet exposed by a file picker or editor UI.
