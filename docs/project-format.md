@@ -107,3 +107,13 @@ validation and other instruments remain open.
 description, local models, settings and a title inconsistent with the embedded
 legacy layout, rather than losing fields the legacy editor cannot represent.
 The home project list exposes LLPR export and imports LLPR alongside legacy JSON through the system document picker. The legacy editor still cannot preserve envelope-only data, so such imports are rejected.
+
+## Shared project envelope v4 (M-05 increment)
+
+LLPR v4 appends a bounded, sorted list of component IDs paired with local model
+ID/version selections after the v3 settings. Decode rejects duplicate bindings
+and references to missing components or models. V1–v3 remain readable and are
+written when v4 bindings are absent. `compileWithLocalModels` resolves stored
+selections and reparses their content through the restricted compiler. The
+legacy editor rejects these selections; engine execution and UI adoption remain
+open.

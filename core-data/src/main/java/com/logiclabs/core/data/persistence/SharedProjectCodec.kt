@@ -1,5 +1,8 @@
 package com.logiclabs.core.data.persistence
 
+import com.logiclabs.core.circuit.AnalysisRequest
+import com.logiclabs.core.circuit.SpiceNetlist
+import com.logiclabs.core.circuit.SpiceNetlistCompiler
 import com.logiclabs.core.circuit.CircuitModel
 import com.logiclabs.core.circuit.RestrictedModel
 import com.logiclabs.core.circuit.RestrictedSpiceModel
@@ -12,9 +15,12 @@ import java.nio.charset.CharacterCodingException
 /** Local model text is stored as data, not implicitly trusted or executed. */
 data class ProjectLocalModel(val id: String, val version: Int, val source: String, val content: String)
 
+data class ProjectModelKey(val id: String, val version: Int)
+
 /** Optional project metadata around an LLCP circuit; it does not change legacy editor saves. */
 data class SharedProject(val circuit: CircuitModel, val title: String, val description: String,
-    val localModels: List<ProjectLocalModel> = emptyList(), val settings: ProjectSettings = ProjectSettings())
+    val localModels: List<ProjectLocalModel> = emptyList(), val settings: ProjectSettings = ProjectSettings(),
+    val modelBindings: Map<String, ProjectModelKey> = emptyMap())
 
 object SharedProjectCodec {
     private const val MAGIC = 0x4c4c5052 // LLPR
@@ -27,17 +33,36 @@ object SharedProjectCodec {
     fun validateLocalModels(project: SharedProject): List<RestrictedModel> =
         RestrictedSpiceModel.parseUnique(project.localModels.map { it.content })
 
+    /** Compile selected stored models after resolving each ID/version and revalidating its content. */
+    fun compileWithLocalModels(project: SharedProject, analysis: AnalysisRequest): SpiceNetlist {
+        validateBindings(project)
+        val models = project.localModels.associateBy { ProjectModelKey(it.id, it.version) }
+        val bindings = project.modelBindings.mapValues { (_, key) -> models.getValue(key).content }
+        return SpiceNetlistCompiler.compileWithLocalModels(project.circuit, analysis, bindings)
+    }
+
+    private fun validateBindings(project: SharedProject) {
+        require(project.modelBindings.size <= 512) { "Too many model bindings" }
+        val components = project.circuit.components.map { it.id }.toSet()
+        val keys = project.localModels.map { ProjectModelKey(it.id, it.version) }
+        require(keys.distinct().size == keys.size) { "Duplicate local model" }
+        require(project.modelBindings.all { (component, key) -> component in components && key in keys }) {
+            "Model binding refers to an unknown component or model"
+        }
+    }
+
     fun encode(project: SharedProject): ByteArray {
+        validateBindings(project)
         val circuit = CircuitProjectCodec.encode(project.circuit)
         val title = encodeText(project.title)
         val description = encodeText(project.description)
         require(project.localModels.size <= MAX_MODELS) { "Too many local models" }
         require(project.localModels.distinctBy { it.id to it.version }.size == project.localModels.size) { "Duplicate local model" }
-        val hasSettings = project.settings != ProjectSettings()
+        val hasSettings = project.settings != ProjectSettings() || project.modelBindings.isNotEmpty()
         val settingsBytes = if (hasSettings) ByteArrayOutputStream().also { bytes ->
             DataOutputStream(bytes).use { ProjectSettingsCodec.write(it, project.settings) }
         }.toByteArray() else byteArrayOf()
-        val version = if (hasSettings) 3 else if (project.localModels.isEmpty()) 1 else 2
+        val version = if (project.modelBindings.isNotEmpty()) 4 else if (hasSettings) 3 else if (project.localModels.isEmpty()) 1 else 2
         var total = (if (version == 1) 20L else 24L) + circuit.size + title.size + description.size + settingsBytes.size
         val models = project.localModels.map { model ->
             require(model.id.isNotBlank() && model.version > 0 && model.source.isNotBlank()) { "Invalid local model metadata" }
@@ -48,6 +73,14 @@ object SharedProjectCodec {
             require(total <= MAX_BYTES) { "Project too large" }
             Triple(id, source, content)
         }
+        val bindings = project.modelBindings.toSortedMap().map { (component, key) ->
+            val componentBytes = encodeText(component)
+            val modelBytes = encodeText(key.id)
+            total += 12L + componentBytes.size + modelBytes.size
+            require(total <= MAX_BYTES) { "Project too large" }
+            Triple(componentBytes, modelBytes, key.version)
+        }
+        if (version >= 4) total += 4
         require(total <= MAX_BYTES) { "Project too large" }
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
@@ -67,6 +100,14 @@ object SharedProjectCodec {
                 }
             }
             if (version >= 3) out.write(settingsBytes)
+            if (version >= 4) {
+                out.writeInt(bindings.size)
+                bindings.forEach { (component, model, modelVersion) ->
+                    out.writeInt(component.size); out.write(component)
+                    out.writeInt(model.size); out.write(model)
+                    out.writeInt(modelVersion)
+                }
+            }
         }
         return bytes.toByteArray()
     }
@@ -77,7 +118,7 @@ object SharedProjectCodec {
         try {
             require(input.readInt() == MAGIC) { "Unknown project format" }
             val version = input.readInt()
-            require(version in 1..3) { "Unknown project version" }
+            require(version in 1..4) { "Unknown project version" }
             val title = decodeText(input.field(MAX_TEXT))
             val description = decodeText(input.field(MAX_TEXT))
             val circuit = CircuitProjectCodec.decode(input.field(MAX_BYTES))
@@ -94,8 +135,20 @@ object SharedProjectCodec {
                 }.also { require(it.distinctBy { model -> model.id to model.version }.size == it.size) { "Duplicate local model" } }
             } else emptyList()
             val settings = if (version >= 3) ProjectSettingsCodec.read(input) else ProjectSettings()
+            val bindings = if (version >= 4) {
+                val count = input.readInt()
+                require(count in 0..512) { "Invalid model binding count" }
+                val result = mutableMapOf<String, ProjectModelKey>()
+                repeat(count) {
+                    val component = decodeText(input.field(MAX_TEXT))
+                    val model = decodeText(input.field(MAX_TEXT))
+                    val modelVersion = input.readInt()
+                    require(result.put(component, ProjectModelKey(model, modelVersion)) == null) { "Duplicate model binding" }
+                }
+                result.toMap()
+            } else emptyMap()
             require(input.read() == -1) { "Trailing project data" }
-            return SharedProject(circuit, title, description, models, settings)
+            return SharedProject(circuit, title, description, models, settings, bindings).also(::validateBindings)
         } catch (e: EOFException) {
             throw IllegalArgumentException("Truncated project", e)
         } catch (e: CharacterCodingException) {

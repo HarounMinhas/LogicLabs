@@ -986,3 +986,15 @@ unchanged.
   :app:compileDebugKotlin`: 1 test, zero failures/skips. Native, device, full
   integration, APK and release gates NOT RUN. Next: broader invalidation and
   lifecycle integration, then remaining C-03/C-04.
+
+## 2026-12-29 — M-05/H-03 stored model selections
+
+- Based on `003036cd0af79355acf43c110efca92b0e1199ad`. LLPR v4 persists
+  component-to-local-model ID/version bindings, validates references and resolves
+  selections into the restricted compiler. Older versions remain readable. The
+  legacy editor rejects unrepresentable envelope fields; engine execution and UI
+  adoption remain open. M-05 and H-03 remain PARTIAL.
+- PASS offline JDK 17 Gradle `-p jvm-build :jvm-data:test --tests
+  '*SharedProjectCodecTest'`: 9 tests, zero failures/errors/skips; Kotlin compiled.
+  Backlog check PASS. Native/electrical execution, device, full regression, APK,
+  security, license and release gates NOT RUN. Next: engine and editor integration.

@@ -13,7 +13,7 @@ object LegacyProjectMigration {
 
     /** The legacy editor must never silently discard envelope-only fields. */
     fun fromEnvelope(project: SharedProject): SerializedProject {
-        require(project.description.isEmpty() && project.localModels.isEmpty() && project.settings == ProjectSettings()) {
+        require(project.description.isEmpty() && project.localModels.isEmpty() && project.settings == ProjectSettings() && project.modelBindings.isEmpty()) {
             "Project contains data unsupported by the legacy editor"
         }
         val board = exportLegacy(project.circuit)

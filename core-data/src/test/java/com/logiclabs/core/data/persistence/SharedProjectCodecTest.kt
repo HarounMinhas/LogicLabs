@@ -23,7 +23,7 @@ class SharedProjectCodecTest {
             assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.copyOf(length)) }
         }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes + 0) }
-        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.clone().apply { this[7] = 4 }) }
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.clone().apply { this[7] = 5 }) }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.clone().apply { this[12] = -1 }) }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(title = "µ".repeat(2049))) }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(title = "\uD800")) }
@@ -103,5 +103,24 @@ class SharedProjectCodecTest {
             envelope.copy(localModels = listOf(ProjectLocalModel("m", 1, "source", ".model D D(IS=1)"))),
             envelope.copy(settings = ProjectSettings(AnalysisRequest.OperatingPoint)))
         unsupported.forEach { assertThrows(IllegalArgumentException::class.java) { LegacyProjectMigration.fromEnvelope(it) } }
+    }
+    @Test fun modelBindingsRoundTripAndCompileFromStoredText() {
+        val circuit = CircuitModel(listOf(ElectricalNode("g"), ElectricalNode("n")), emptyList(), listOf(
+            com.logiclabs.core.circuit.ComponentInstance("d", "diode", "D1", mapOf("a" to "n", "b" to "g")),
+            com.logiclabs.core.circuit.ComponentInstance("v", "voltage", "V1", mapOf("a" to "n", "b" to "g"))
+        ), "g")
+        val model = ProjectLocalModel("local", 2, "source", ".model DM D(IS=1e-14)")
+        val original = project.copy(circuit = circuit, localModels = listOf(model),
+            modelBindings = mapOf("d" to ProjectModelKey("local", 2)))
+        val bytes = SharedProjectCodec.encode(original)
+        assertEquals(4, bytes[7].toInt())
+        val decoded = SharedProjectCodec.decode(bytes)
+        assertEquals(original, decoded)
+        assertArrayEquals(bytes, SharedProjectCodec.encode(decoded))
+        assertTrue(SharedProjectCodec.compileWithLocalModels(decoded, AnalysisRequest.OperatingPoint).text().contains(".model DM D(IS=1.0E-14)"))
+        for (length in bytes.indices) assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.copyOf(length)) }
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(original.copy(modelBindings = mapOf("d" to ProjectModelKey("missing", 2)))) }
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(original.copy(modelBindings = mapOf("missing" to ProjectModelKey("local", 2)))) }
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.compileWithLocalModels(original.copy(localModels = listOf(model.copy(content = ".include file"))), AnalysisRequest.OperatingPoint) }
     }
 }
