@@ -58,6 +58,8 @@ Choose independent, non-overlapping tasks; assign ownership and affected paths; 
 
 ## Low-overhead feature workflow
 
+- Default to `bash scripts/test-smart.sh --base <last-verified-commit>` for affected standalone JVM modules; use `--plan` to inspect selection. For narrower tests use `bash scripts/test-queue.sh bash scripts/test-jvm.sh <tasks and filters>`. Both local agents must cooperate with the shared queue, including other Gradle/native builds via test-queue.sh. See [smart testing](docs/smart-testing.md). Gradle owns cache validity; report reused results separately and never treat deferred or missing coverage as PASS. All canonical integration gates remain mandatory.
+
 - Reuse existing components and test fixtures; keep diffs minimal and default to one agent.
 - Use scripts/test-jvm.sh for isolated core-circuit/core-digital development tests; pass specific Gradle tasks and test filters when possible. This does not replace canonical root integration validation.
 - Use scripts/gradle-compact.sh for Gradle commands when concise output is useful; inspect bounded error excerpts first, then the retained full log only as needed. Preserve exit status and inspect JUnit XML for actual test counts.
