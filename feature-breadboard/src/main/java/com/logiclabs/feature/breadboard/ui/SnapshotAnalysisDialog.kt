@@ -18,8 +18,10 @@ import kotlinx.coroutines.*
 internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, analysisKey: BoardAnalysisKey, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val controller = remember(scope, engine) { SimulationController(scope, listOf(engine)) }
+    val debouncer = remember(scope) { SnapshotDebouncer(scope) }
     DisposableEffect(controller) {
         onDispose {
+            debouncer.cancel()
             controller.requestClose()
             CoroutineScope(Dispatchers.Default).launch { controller.close() }
         }
@@ -36,6 +38,8 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
     var resultVersion by remember { mutableStateOf<BoardAnalysisKey?>(null) }
     var runJob by remember { mutableStateOf<Job?>(null) }
     val currentVersion by rememberUpdatedState(analysisKey)
+    var autoRun by remember { mutableStateOf(false) }
+    var runGeneration by remember { mutableLongStateOf(0L) }
     LaunchedEffect(analysisKey) {
         if (invalidateObsoleteBoardAnalysis(resultVersion, analysisKey, controller) { runJob?.cancel() }) {
             showResult = false
@@ -43,6 +47,41 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
             selected = null
             resultVersion = null
         }
+    }
+    fun startSnapshot() {
+        val generation = ++runGeneration
+        runJob?.cancel()
+        controller.requestInvalidation()
+        error = null
+        selected = null
+        resultVersion = analysisKey
+        val requestedVersion = analysisKey
+        runJob = scope.launch {
+            preparing = true
+            try {
+                controller.invalidate()
+                currentCoroutineContext().ensureActive()
+                showResult = true
+                val n = count.toIntOrNull() ?: throw IllegalArgumentException("Enter a whole number of steps")
+                require(n in 1..1000) { "Steps must be in 1–1000" }
+                val request = if (digital) AnalysisRequest.DigitalSteps(n) else {
+                    val dt = step.toDoubleOrNull() ?: throw IllegalArgumentException("Enter a step in seconds")
+                    require(dt.isFinite() && dt > 0 && (dt * n).isFinite()) { "Step must be finite and positive" }
+                    AnalysisRequest.Transient(dt, dt * n, dt, true)
+                }
+                val snapshot = ProjectPersistence.serialize(board)
+                val model = withContext(Dispatchers.Default) { LegacyProjectMigration.migrate(snapshot) }
+                if (currentVersion != requestedVersion) return@launch
+                if (!controller.start(model, request, engine) && controller.status.value !is SimulationStatus.Finished)
+                    error = "Unable to start analysis"
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = e.message ?: "Unable to prepare snapshot" }
+            finally { if (generation == runGeneration) preparing = false }
+        }
+    }
+    LaunchedEffect(autoRun, analysisKey, count, step) {
+        if (autoRun && engine.isAvailable) debouncer.schedule { startSnapshot() }
+        else debouncer.cancel()
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -53,6 +92,10 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
                      else "Fresh unstepped board; fixed-step approximation with uncharged capacitors and no DC bias. Digital ICs are unsupported.")
                 OutlinedTextField(count, { count = it; controller.requestInvalidation(); showResult = false; error = null }, label = { Text(if (digital) "Evaluations (1–1000)" else "Steps (1–1000)") }, enabled = !running)
                 if (!digital) OutlinedTextField(step, { step = it; controller.requestInvalidation(); showResult = false; error = null }, label = { Text("Step (seconds)") }, enabled = !running)
+                Row {
+                    Checkbox(checked = autoRun, onCheckedChange = { autoRun = it })
+                    Text("Automatically rerun after changes", modifier = Modifier.padding(top = 12.dp))
+                }
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (resultVersion == analysisKey) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (showResult && resultVersion == analysisKey) when (val current = status) {
@@ -81,31 +124,8 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
         },
         confirmButton = {
             TextButton(enabled = !running && engine.isAvailable, onClick = {
-                error = null
-                selected = null
-                resultVersion = analysisKey
-                val requestedVersion = analysisKey
-                runJob = scope.launch {
-                    preparing = true
-                    try {
-                        controller.invalidate()
-                        showResult = true
-                        val n = count.toIntOrNull() ?: throw IllegalArgumentException("Enter a whole number of steps")
-                        require(n in 1..1000) { "Steps must be in 1–1000" }
-                        val request = if (digital) AnalysisRequest.DigitalSteps(n) else {
-                            val dt = step.toDoubleOrNull() ?: throw IllegalArgumentException("Enter a step in seconds")
-                            require(dt.isFinite() && dt > 0 && (dt * n).isFinite()) { "Step must be finite and positive" }
-                            AnalysisRequest.Transient(dt, dt * n, dt, true)
-                        }
-                        val snapshot = ProjectPersistence.serialize(board)
-                        val model = withContext(Dispatchers.Default) { LegacyProjectMigration.migrate(snapshot) }
-                        if (currentVersion != requestedVersion) return@launch
-                        if (!controller.start(model, request, engine) && controller.status.value !is SimulationStatus.Finished)
-                            error = "Unable to start analysis"
-                    } catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { error = e.message ?: "Unable to prepare snapshot" }
-                    finally { preparing = false }
-                }
+                debouncer.cancel()
+                startSnapshot()
             }) { Text("Run") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }

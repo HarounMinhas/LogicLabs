@@ -934,3 +934,19 @@ unchanged.
   reported a transient error before successful compilation. Backlog check PASS.
   Full regression, native/APK/device/security/license/release gates NOT RUN.
   Next: integrate a lossless editor/file flow for settings and local models.
+
+
+## 2026-12-29 — C-05 debounced snapshot reruns
+
+- Based on `f8f1e4db7fe181b61f77b9e9310929911ef50ca1`. Educational and
+  digital snapshot dialogs support opt-in 300 ms coalesced reruns after input
+  changes; cancellation invalidates immediately and the controller joins cleanup
+  before a subsequent start. Manual runs cancel pending automatic work. C-05
+  remains PARTIAL: other engines/instruments, editor integration and device/UI
+  tests remain open. C-03 and C-04 remain PARTIAL.
+- PASS offline `:feature-breadboard:testDebugUnitTest --tests
+  '*SnapshotDebouncerTest' :feature-breadboard:compileDebugKotlin`: 1 test, zero
+  failures/skips. First test attempt failed on a fixed 100 ms timing assumption;
+  a bounded completion wait replaced it and the retry passed. Native, device,
+  full integration, APK and release gates NOT RUN. Next: broaden invalidation
+  and debounce integration and test actual Android lifecycle.
