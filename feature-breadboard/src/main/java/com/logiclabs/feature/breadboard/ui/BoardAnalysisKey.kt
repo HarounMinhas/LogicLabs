@@ -10,6 +10,7 @@ internal data class BoardAnalysisKey(
     val switches: List<Boolean>,
     val clockFrequencyHz: Double,
     val clockRunning: Boolean,
+    val stoppedClockHigh: Boolean,
     val pulserA: Boolean,
     val pulserB: Boolean,
     val simulationMode: SimulationMode
@@ -17,7 +18,7 @@ internal data class BoardAnalysisKey(
     companion object {
         fun capture(board: BreadboardCircuit, revision: Int) = BoardAnalysisKey(
             revision, board.masterPower, board.switches.toList(), board.clockFrequencyHz,
-            board.clockRunning, board.pulserAPressed, board.pulserBPressed, board.simulationMode
+            board.clockRunning, !board.clockRunning && board.clockState, board.pulserAPressed, board.pulserBPressed, board.simulationMode
         )
     }
 }

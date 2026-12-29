@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import com.logiclabs.core.bridge.model.SimulationMode
+import com.logiclabs.core.bridge.topology.AD200Topology
 import com.logiclabs.core.circuit.*
 import com.logiclabs.core.data.persistence.LegacyProjectMigration
 import com.logiclabs.core.data.persistence.ProjectPersistence
@@ -78,7 +80,10 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
                     require(dt.isFinite() && dt > 0 && (dt * n).isFinite()) { "Step must be finite and positive" }
                     AnalysisRequest.Transient(dt, dt * n, dt, true)
                 }
-                validateSnapshotPulsers(board.pulserAPressed, board.pulserBPressed)
+                val clockSockets = setOf(AD200Topology.TERM_CLK, AD200Topology.TERM_CLK_INV)
+                val clockConnected = board.wires.any { it.startSocket in clockSockets || it.endSocket in clockSockets }
+                validateSnapshotInputs(board.pulserAPressed, board.pulserBPressed,
+                    snapshotClockUnsupported(clockConnected, board.clockRunning, board.clockFrequencyHz, board.clockState), board.simulationMode)
                 val snapshot = ProjectPersistence.serialize(board)
                 val model = withContext(Dispatchers.Default) { LegacyProjectMigration.migrate(snapshot) }
                 if (currentVersion != requestedVersion) return@launch
@@ -143,9 +148,18 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
     )
 }
 
-/** The legacy project snapshot does not encode momentary pulser state. */
-internal fun validateSnapshotPulsers(pulserA: Boolean, pulserB: Boolean) {
+/** These live bench states are not encoded in the legacy project snapshot. */
+internal fun validateSnapshotInputs(pulserA: Boolean, pulserB: Boolean, clockUnsupported: Boolean, mode: SimulationMode) {
     if (pulserA || pulserB) throw UnsupportedSnapshotException(
         "Release the momentary pulsers before running a snapshot"
     )
+    if (clockUnsupported) throw UnsupportedSnapshotException(
+        "Snapshots cannot reproduce a running or high clock output; stop it low first"
+    )
+    if (mode != SimulationMode.IDEAL) throw UnsupportedSnapshotException(
+        "Snapshots currently require ideal simulation mode"
+    )
 }
+
+internal fun snapshotClockUnsupported(connected: Boolean, running: Boolean, frequency: Double, high: Boolean): Boolean =
+    connected && (high || (running && frequency > 0.0))

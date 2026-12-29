@@ -1,6 +1,7 @@
 package com.logiclabs.feature.breadboard.ui
 
 import com.logiclabs.core.circuit.*
+import com.logiclabs.core.bridge.model.SimulationMode
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -58,15 +59,33 @@ class AnalysisStatusTest {
     }
 
     @Test fun pressedMomentaryPulserIsNotSilentlyLostFromSnapshot() {
-        validateSnapshotPulsers(false, false)
+        validateSnapshotInputs(false, false, false, SimulationMode.IDEAL)
         for ((a, b) in listOf(true to false, false to true, true to true)) {
             try {
-                validateSnapshotPulsers(a, b)
+                validateSnapshotInputs(a, b, false, SimulationMode.IDEAL)
                 fail("pressed pulser must be rejected")
             } catch (e: UnsupportedSnapshotException) {
                 assertEquals(FailureKind.NOT_SUPPORTED, preparationFailure(e).kind)
             }
         }
+    }
+
+    @Test fun unsupportedLiveClockAndPracticalModeAreNotSilentlyLost() {
+        for ((clock, mode) in listOf(true to SimulationMode.IDEAL, false to SimulationMode.PRACTICAL)) {
+            try {
+                validateSnapshotInputs(false, false, clock, mode)
+                fail("unrepresentable input must be rejected")
+            } catch (e: UnsupportedSnapshotException) {
+                assertEquals(FailureKind.NOT_SUPPORTED, preparationFailure(e).kind)
+            }
+        }
+    }
+
+    @Test fun onlyConnectedUnrepresentableClockIsRejected() {
+        assertFalse(snapshotClockUnsupported(false, true, 1.0, true))
+        assertTrue(snapshotClockUnsupported(true, true, 1.0, false))
+        assertTrue(snapshotClockUnsupported(true, false, 1.0, true))
+        assertFalse(snapshotClockUnsupported(true, false, 1.0, false))
     }
 
 }

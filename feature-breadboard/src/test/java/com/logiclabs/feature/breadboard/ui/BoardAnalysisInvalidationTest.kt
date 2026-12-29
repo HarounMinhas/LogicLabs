@@ -52,6 +52,10 @@ class BoardAnalysisInvalidationTest {
         val original = BoardAnalysisKey.capture(board, 7)
         board.clockState = !board.clockState
         assertEquals(original, BoardAnalysisKey.capture(board, 7))
+        board.clockRunning = false
+        val stopped = BoardAnalysisKey.capture(board, 7)
+        board.clockState = !board.clockState
+        assertNotEquals(stopped, BoardAnalysisKey.capture(board, 7))
         board.switches[0] = true
         val switched = BoardAnalysisKey.capture(board, 7)
         assertNotEquals(original, switched)

@@ -1097,3 +1097,16 @@ unchanged.
   :feature-breadboard:compileDebugKotlin`: 5 tests, zero failures/skips. Android
   runtime, native, full integration, APK and release gates NOT RUN. Next: C-05
   broader instrument integration and C-03 lifecycle verification.
+
+
+## 2026-12-29 — C-03 unrepresentable live snapshot inputs
+
+- Based on `c8e3e7d28b18bf2c36406b6a0cf6062cb09c1a53`. Snapshot dialogs
+  explicitly reject practical mode and connected running/high clocks because
+  legacy snapshots cannot preserve those live states; disconnected clocks remain
+  allowed. Stopped clock changes participate in the board result key. C-03 and
+  C-05 remain PARTIAL; Android runtime and broader integration remain outstanding.
+- PASS offline `:feature-breadboard:testDebugUnitTest --tests '*AnalysisStatusTest'
+  --tests '*BoardAnalysisInvalidationTest' :feature-breadboard:compileDebugKotlin`:
+  10 tests, zero failures/skips. Device, native, full integration, APK and release
+  gates NOT RUN. Next: broader instrument integration and lifecycle acceptance.
