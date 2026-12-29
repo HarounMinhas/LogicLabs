@@ -38,6 +38,7 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     // androidx.core.content.FileProvider, for the exported certificate PDF Uri.
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -11,6 +12,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.bridge.circuit.OscilloscopeBuffer
 import com.logiclabs.core.designsystem.theme.Dimens
@@ -55,6 +59,14 @@ fun ScopePanel(
     circuitVersion: Int = 0,
     onSample: (() -> Unit)? = null
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, settings) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) stopScopeAcquisition(settings)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     // Frame counter handed to OscilloscopeView as its redraw key: OscilloscopeBuffer is
     // a plain class, so Compose has no other way to notice that new samples arrived.
     var frame by remember { mutableIntStateOf(0) }
@@ -72,12 +84,18 @@ fun ScopePanel(
         previousCircuitVersion = circuitVersion
     }
 
-    LaunchedEffect(settings.running, settings.acquisitionIntervalMs, circuit) {
+    LaunchedEffect(settings.running, settings.acquisitionIntervalMs, circuit, lifecycleOwner) {
         if (!settings.running) return@LaunchedEffect
         var lastNanos = 0L
         var carryMs = 0f
         while (true) {
             val now = withFrameNanos { it }
+            if (!settings.running) break
+            if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                lastNanos = 0L
+                carryMs = 0f
+                continue
+            }
             val elapsedMs = if (lastNanos == 0L) NOMINAL_FRAME_MS else (now - lastNanos) / 1_000_000f
             lastNanos = now
 
@@ -156,3 +174,5 @@ internal fun updateScopeAcquisition(circuit: BreadboardCircuit, probe1: Int?, pr
 
 internal fun scopeChannelReady(commonReady: Boolean, appliedProbe: Int?, selectedProbe: Int?): Boolean =
     commonReady && appliedProbe == selectedProbe
+
+internal fun stopScopeAcquisition(settings: ScopeSettings) { settings.running = false }

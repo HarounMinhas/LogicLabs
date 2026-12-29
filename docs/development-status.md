@@ -1036,3 +1036,15 @@ unchanged.
   :feature-tools:compileDebugKotlin`: 2 tests, zero failures/skips. Device, native,
   full integration, APK and release gates NOT RUN. Next: broader instrument
   integration and actual lifecycle/UI validation for C-03/C-05.
+
+
+## 2026-12-29 — C-03 scope background lifecycle
+
+- Based on `6e45b0d4605c40ae37f4b4342d9291740a11bbea`. The scope stops
+  acquisition on lifecycle stop, and its frame loop guards against stepping
+  while the owner is not started. Probe choices remain intact. C-03 remains
+  PARTIAL: app-wide ownership and actual Android lifecycle verification remain.
+- PASS offline `:feature-tools:testDebugUnitTest --tests '*ScopeAcquisitionTest'
+  :feature-tools:compileDebugKotlin`: 3 tests, zero failures/skips. Android
+  runtime, native, full integration, APK and release gates NOT RUN. Next: C-05
+  broader instrument integration and C-03/C-04 remaining lifecycle/status work.

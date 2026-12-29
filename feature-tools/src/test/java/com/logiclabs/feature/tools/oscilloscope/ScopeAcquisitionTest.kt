@@ -33,4 +33,12 @@ class ScopeAcquisitionTest {
         assertTrue(scopeChannelReady(true, null, null))
     }
 
+    @Test fun backgroundStopsSamplingWithoutChangingProbeSelections() {
+        val settings = ScopeSettings(running = true, probe1Socket = 1, probe2Socket = 2)
+        stopScopeAcquisition(settings)
+        assertFalse(settings.running)
+        assertEquals(1, settings.probe1Socket)
+        assertEquals(2, settings.probe2Socket)
+    }
+
 }
