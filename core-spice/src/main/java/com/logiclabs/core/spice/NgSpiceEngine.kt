@@ -103,8 +103,7 @@ class NgSpiceEngine : SimulationEngine {
             if (!NativeSpice.stop()) poisoned = true
             return SimulationResult.Failure(FailureKind.LIMIT, "Native sample, vector or time limit reached")
         }
-        if (state != 1)
-            return SimulationResult.Failure(FailureKind.CONVERGENCE, NativeSpice.diagnostics())
+        if (state != 1) return classifyNativeStatus(state, NativeSpice.diagnostics())
         val axis = when (request) {
             is AnalysisRequest.DigitalSteps -> error("Digital steps cannot be compiled as SPICE")
             AnalysisRequest.OperatingPoint -> emptyList()
@@ -141,4 +140,18 @@ class NgSpiceEngine : SimulationEngine {
         private val session = Mutex()
         @Volatile private var poisoned = false
     }
+}
+
+/** Native FAILED covers parser and runtime errors as well as convergence failures. */
+internal fun classifyNativeStatus(state: Int, diagnostics: String): SimulationResult.Failure {
+    val message = diagnostics.ifBlank { "Native solver failed (status $state)" }
+    val kind = when (state) {
+        3 -> FailureKind.LIMIT
+        4 -> FailureKind.CANCELLED
+        2 -> if (listOf("timestep too small", "no convergence", "iteration limit reached",
+                "failed to converge", "dc solution failed").any { diagnostics.contains(it, ignoreCase = true) })
+            FailureKind.CONVERGENCE else FailureKind.ENGINE_ERROR
+        else -> FailureKind.ENGINE_ERROR
+    }
+    return SimulationResult.Failure(kind, message)
 }

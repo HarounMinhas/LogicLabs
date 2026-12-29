@@ -808,3 +808,18 @@ unchanged.
   passed. The first compilation attempt failed Android location initialization
   with `ANDROID_PREFS_ROOT`; removing that override succeeded. Device, native,
   full integration, APK and release validation NOT RUN.
+
+
+## 2026-12-29 — C-04 native terminal classification increment
+
+- Based on `72745d57430bcff9c03b0b1bb5afdc2b72255947`. JNI status 2
+  includes general native errors, not only convergence: classify recognized
+  convergence diagnostics separately, and report cancellation and unexpected
+  states accurately. C-04 remains PARTIAL; comprehensive engine/UI coverage
+  remains open. C-03 and C-05 remain PARTIAL.
+- PASS focused Android Gradle `:core-spice:testDebugUnitTest --tests
+  '*NativeStatusClassificationTest' :core-spice:compileDebugKotlin` using installed
+  Gradle 8.14 and JDK 17, offline: 2 tests, no failures or skips. Initial wrapper
+  attempt failed to resolve services.gradle.org; installed distribution succeeded.
+  Device, native execution, full regression, APK and release gates NOT RUN.
+  Next: C-05 editor integration and targeted debounce, then remaining C-03/C-04.
