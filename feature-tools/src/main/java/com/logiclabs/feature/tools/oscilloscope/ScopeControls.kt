@@ -224,16 +224,17 @@ fun rememberTraceFrequencyHz(
     sampleIntervalMs: Float,
     windowSamples: Int,
     running: Boolean,
-    refreshMs: Long = 250L
+    refreshMs: Long = 250L,
+    acquisitionRevision: Int = 0
 ): Float {
-    var hz by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(buffer, sampleIntervalMs, windowSamples, running, refreshMs) {
+    var hz by remember(buffer, acquisitionRevision) { mutableFloatStateOf(0f) }
+    LaunchedEffect(buffer, sampleIntervalMs, windowSamples, running, refreshMs, acquisitionRevision) {
         while (true) {
             hz = ScopeMath.measureFrequencyHz(
                 buffer = buffer.buffer,
                 capacity = buffer.capacity,
                 writeIndex = buffer.writeIndex,
-                count = windowSamples,
+                count = minOf(windowSamples.toLong(), buffer.totalSamples).toInt(),
                 sampleIntervalMs = sampleIntervalMs
             )
             if (!running) break

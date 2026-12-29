@@ -883,3 +883,16 @@ unchanged.
   configuration passed. No device, native, full regression, APK, security,
   license or release validation. Next: C-05 instrument integration and targeted
   debounce, followed by remaining C-03/C-04.
+
+
+## 2026-12-29 — C-05 scope acquisition invalidation
+
+- Based on `3d4533cb1e25a81d3beae390413142880b6377ab`. Probe changes
+  clear only affected scope channels, interval changes clear both, frequency
+  resets on acquisition change, and traces/frequency ignore unwritten samples.
+  C-05 remains PARTIAL: editor/project invalidation of scope buffers, other
+  instruments, automatic rerun debounce and device/UI testing remain open.
+- PASS offline `:feature-tools:testDebugUnitTest --tests '*ScopeAcquisitionTest'
+  :feature-tools:compileDebugKotlin`: 1 test, zero failures/skips. Device, full
+  regression, native, APK and release gates NOT RUN. Next: targeted debounce and
+  remaining instrument/editor integration.

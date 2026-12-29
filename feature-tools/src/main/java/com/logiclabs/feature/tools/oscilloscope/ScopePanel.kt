@@ -57,11 +57,15 @@ fun ScopePanel(
     // a plain class, so Compose has no other way to notice that new samples arrived.
     var frame by remember { mutableIntStateOf(0) }
 
-    // Push the picker selections into the engine. Kept as its own effect so changing a
-    // probe takes effect immediately, even while STOPped.
-    LaunchedEffect(settings.probe1Socket, settings.probe2Socket) {
-        circuit.probe1Socket = settings.probe1Socket
-        circuit.probe2Socket = settings.probe2Socket
+    var previousInterval by remember(circuit) { androidx.compose.runtime.mutableFloatStateOf(settings.acquisitionIntervalMs) }
+    var acquisitionRevision by remember(circuit) { mutableIntStateOf(0) }
+    LaunchedEffect(circuit, settings.probe1Socket, settings.probe2Socket, settings.acquisitionIntervalMs) {
+        val intervalChanged = previousInterval != settings.acquisitionIntervalMs
+        if (updateScopeAcquisition(circuit, settings.probe1Socket, settings.probe2Socket, intervalChanged)) {
+            acquisitionRevision++
+            frame++
+        }
+        previousInterval = settings.acquisitionIntervalMs
     }
 
     LaunchedEffect(settings.running, settings.acquisitionIntervalMs, circuit) {
@@ -94,7 +98,8 @@ fun ScopePanel(
         buffer = primaryBuffer,
         sampleIntervalMs = settings.acquisitionIntervalMs,
         windowSamples = window,
-        running = settings.running
+        running = settings.running,
+        acquisitionRevision = acquisitionRevision
     )
 
     Column(
@@ -126,4 +131,15 @@ fun ScopePanel(
             onSelect = { settings.probe2Socket = it }
         )
     }
+}
+
+/** Discard only traces whose source or sampling period changed. */
+internal fun updateScopeAcquisition(circuit: BreadboardCircuit, probe1: Int?, probe2: Int?, intervalChanged: Boolean): Boolean {
+    val changed1 = circuit.probe1Socket != probe1
+    val changed2 = circuit.probe2Socket != probe2
+    if (changed1 || intervalChanged) circuit.scopeCh1.clear()
+    if (changed2 || intervalChanged) circuit.scopeCh2.clear()
+    circuit.probe1Socket = probe1
+    circuit.probe2Socket = probe2
+    return changed1 || changed2 || intervalChanged
 }
