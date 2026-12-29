@@ -145,6 +145,8 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
     }
     fun close() { runJob?.cancel(); onDismiss() }
     fun clearResults() {
+        // Setting edits must synchronously clear controller state, like the snapshot dialog.
+        controller.requestInvalidation()
         error = null
         vectors = emptyList()
         diagnostics = emptyList()
