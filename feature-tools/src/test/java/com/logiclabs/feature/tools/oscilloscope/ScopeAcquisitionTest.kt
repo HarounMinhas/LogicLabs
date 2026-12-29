@@ -1,0 +1,24 @@
+package com.logiclabs.feature.tools.oscilloscope
+
+import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import org.junit.Assert.*
+import org.junit.Test
+
+class ScopeAcquisitionTest {
+    @Test fun probeChangesClearOnlyAffectedChannelAndIntervalClearsBoth() {
+        val board = BreadboardCircuit()
+        board.probe1Socket = 1
+        board.probe2Socket = 2
+        board.scopeCh1.sample(3f)
+        board.scopeCh2.sample(4f)
+        assertFalse(updateScopeAcquisition(board, 1, 2, false))
+        assertTrue(updateScopeAcquisition(board, 3, 2, false))
+        assertEquals(0L, board.scopeCh1.totalSamples)
+        assertEquals(1L, board.scopeCh2.totalSamples)
+        assertEquals(4f, board.scopeCh2.latestSample(), 0f)
+        board.scopeCh1.sample(5f)
+        assertTrue(updateScopeAcquisition(board, 3, 2, true))
+        assertEquals(0L, board.scopeCh1.totalSamples)
+        assertEquals(0L, board.scopeCh2.totalSamples)
+    }
+}
