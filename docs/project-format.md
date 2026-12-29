@@ -106,4 +106,4 @@ validation and other instruments remain open.
 `importEnvelope` validates and converts before saving a new board. It rejects
 description, local models, settings and a title inconsistent with the embedded
 legacy layout, rather than losing fields the legacy editor cannot represent.
-These methods are not yet exposed by a file picker or editor UI.
+The home project list exposes LLPR export and imports LLPR alongside legacy JSON through the system document picker. The legacy editor still cannot preserve envelope-only data, so such imports are rejected.

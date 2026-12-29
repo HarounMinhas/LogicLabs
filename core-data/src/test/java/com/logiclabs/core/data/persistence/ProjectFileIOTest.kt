@@ -28,4 +28,11 @@ class ProjectFileIOTest {
             ProjectFileIO.read(ByteArrayInputStream(byteArrayOf(0xc3.toByte(), 0x28)))
         }
     }
+    @Test fun binaryDocumentsAreBoundedWithoutUtf8Conversion() {
+        val bytes = byteArrayOf(0x4c, 0x4c, 0x50, 0x52, 0xff.toByte())
+        assertArrayEquals(bytes, ProjectFileIO.readBytes(ByteArrayInputStream(bytes), bytes.size))
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectFileIO.readBytes(ByteArrayInputStream(bytes), bytes.size - 1)
+        }
+    }
 }

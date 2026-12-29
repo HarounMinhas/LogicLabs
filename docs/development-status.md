@@ -934,3 +934,16 @@ unchanged.
   reported a transient error before successful compilation. Backlog check PASS.
   Full regression, native/APK/device/security/license/release gates NOT RUN.
   Next: integrate a lossless editor/file flow for settings and local models.
+
+## 2026-12-29 — M-05 project file picker
+
+- Based on `f8f1e4db7fe181b61f77b9e9310929911ef50ca1`. The project list
+  exports saved legacy boards as LLPR and imports LLPR or JSON through the system
+  picker, with bounded binary reads and validation before saving. Unsupported
+  envelope-only fields are rejected by the existing lossless bridge. M-05 stays
+  PARTIAL: editing/restoring settings and local models remain unimplemented.
+- PASS offline JDK 17 `-p jvm-build :jvm-data:test --tests '*ProjectFileIOTest'
+  --tests '*SharedProjectCodecTest'`: 3 and 8 tests, zero failures/errors/skips.
+  PASS offline `:app:compileDebugKotlin` using SDK 35. Backlog check PASS.
+  Device/picker behavior, full regression, native/APK/security/license/release
+  gates NOT RUN. Next: settings/model editor adoption and H-03 compiler binding.
