@@ -947,3 +947,18 @@ unchanged.
   PASS offline `:app:compileDebugKotlin` using SDK 35. Backlog check PASS.
   Device/picker behavior, full regression, native/APK/security/license/release
   gates NOT RUN. Next: settings/model editor adoption and H-03 compiler binding.
+
+## 2026-12-29 — C-05 debounced snapshot reruns
+
+- Based on `f8f1e4db7fe181b61f77b9e9310929911ef50ca1`. Educational and
+  digital snapshot dialogs support opt-in 300 ms coalesced reruns after input
+  changes; cancellation invalidates immediately and the controller joins cleanup
+  before a subsequent start. Manual runs cancel pending automatic work. C-05
+  remains PARTIAL: other engines/instruments, editor integration and device/UI
+  tests remain open. C-03 and C-04 remain PARTIAL.
+- PASS offline `:feature-breadboard:testDebugUnitTest --tests
+  '*SnapshotDebouncerTest' :feature-breadboard:compileDebugKotlin`: 1 test, zero
+  failures/skips. First test attempt failed on a fixed 100 ms timing assumption;
+  a bounded completion wait replaced it and the retry passed. Native, device,
+  full integration, APK and release gates NOT RUN. Next: broaden invalidation
+  and debounce integration and test actual Android lifecycle.
