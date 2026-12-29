@@ -1048,3 +1048,15 @@ unchanged.
   :feature-tools:compileDebugKotlin`: 3 tests, zero failures/skips. Android
   runtime, native, full integration, APK and release gates NOT RUN. Next: C-05
   broader instrument integration and C-03/C-04 remaining lifecycle/status work.
+
+
+## 2026-12-29 — C-03 digital clock lifecycle
+
+- Based on `7539c15e64e74abc92f4355f9af5fe6c8e1d9dd2`. The live console
+  clock now suspends while its lifecycle is stopped and checks lifecycle again
+  after each delay; it resumes on start if still enabled. C-03 remains PARTIAL:
+  actual Android lifecycle and broader ownership acceptance are outstanding.
+- PASS offline `:feature-instruments:testDebugUnitTest --tests
+  '*ClockLifecycleTest' :feature-instruments:compileDebugKotlin`: 1 test, zero
+  failures/skips. Android runtime, native, full integration, APK and release
+  gates NOT RUN. Next: C-05 broader instruments and C-04 error coverage.
