@@ -1,10 +1,21 @@
 package com.logiclabs.core.spice
 
-import com.logiclabs.core.circuit.FailureKind
+import com.logiclabs.core.circuit.*
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NativeStatusClassificationTest {
+    @Test fun unsupportedAnalysisIsReportedBeforeUnavailableNativeEngine() = runBlocking {
+        val circuit = CircuitModel(emptyList(), emptyList(), emptyList(), null)
+        val request = AnalysisRequest.DigitalSteps(1)
+        val engines = listOf(NgSpiceEngine(), IsolatedSpiceEngine(File("missing-worker"), File(".")))
+        engines.forEach { engine ->
+            assertEquals(FailureKind.NOT_SUPPORTED, (engine.analyze(circuit, request) as SimulationResult.Failure).kind)
+        }
+    }
+
     @Test fun distinguishesConvergenceFromOtherNativeErrors() {
         assertEquals(FailureKind.CONVERGENCE, classifyNativeStatus(2, "Error: timestep too small").kind)
         assertEquals(FailureKind.CONVERGENCE, classifyNativeStatus(2, "NO CONVERGENCE").kind)

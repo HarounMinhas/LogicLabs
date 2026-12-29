@@ -823,3 +823,16 @@ unchanged.
   attempt failed to resolve services.gradle.org; installed distribution succeeded.
   Device, native execution, full regression, APK and release gates NOT RUN.
   Next: C-05 editor integration and targeted debounce, then remaining C-03/C-04.
+
+
+## 2026-12-29 — C-04 direct engine capability increment
+
+- Based on `b13fbaf801acc9d74c46392922aad7863cb8051d`. Both ngspice
+  implementations return NOT_SUPPORTED for unsupported requests even when called
+  directly with an unavailable solver; no fallback is performed. C-04 remains
+  PARTIAL; broader UI and engine coverage remains open. C-03 and C-05 remain
+  PARTIAL, with editor integration and debounce still needed.
+- PASS focused offline Gradle `:core-spice:testDebugUnitTest --tests
+  '*NativeStatusClassificationTest' :core-spice:compileDebugKotlin`: 3 tests,
+  zero failures/skips. Device, native execution, full regression, APK and release
+  gates NOT RUN. Next: C-05 editor integration and targeted debounce.

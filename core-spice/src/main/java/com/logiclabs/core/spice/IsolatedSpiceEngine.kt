@@ -29,6 +29,8 @@ class IsolatedSpiceEngine internal constructor(
     override suspend fun analyze(circuit: CircuitModel, request: AnalysisRequest): SimulationResult =
         withContext(Dispatchers.IO) {
             session.withLock {
+                if (request.kind !in capabilities.analyses)
+                    return@withLock SimulationResult.Failure(FailureKind.NOT_SUPPORTED, "Analysis is not supported by ngspice")
                 if (!isAvailable) return@withLock SimulationResult.Failure(FailureKind.NOT_AVAILABLE, "Solver worker unavailable")
                 val deck = try {
                     SpiceNetlistCompiler.compile(circuit, request)

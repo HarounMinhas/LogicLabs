@@ -54,6 +54,8 @@ class NgSpiceEngine : SimulationEngine {
 
     override suspend fun analyze(circuit: CircuitModel, request: AnalysisRequest): SimulationResult =
         withContext(nativeDispatcher) {
+            if (request.kind !in capabilities.analyses)
+                return@withContext SimulationResult.Failure(FailureKind.NOT_SUPPORTED, "Analysis is not supported by ngspice")
             if (!isAvailable) return@withContext SimulationResult.Failure(FailureKind.NOT_AVAILABLE, "ngspice native library unavailable")
             val netlist = try { SpiceNetlistCompiler.compile(circuit, request) }
             catch (e: IllegalArgumentException) {
