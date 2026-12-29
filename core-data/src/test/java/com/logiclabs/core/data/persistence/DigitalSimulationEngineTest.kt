@@ -82,6 +82,34 @@ class DigitalSimulationEngineTest {
         assertEquals(FailureKind.LIMIT, (engine.analyze(model, AnalysisRequest.DigitalSteps(1001)) as SimulationResult.Failure).kind)
     }
 
+    @Test fun `rejects unsupported request kind`() = runBlocking {
+        val engine = DigitalSimulationEngine()
+        val model = LegacyProjectMigration.migrate(ProjectPersistence.serialize(BreadboardCircuit()))
+        assertEquals(FailureKind.NOT_SUPPORTED, (engine.analyze(model, AnalysisRequest.Transient(0.001, 0.002, useInitialConditions = true)) as SimulationResult.Failure).kind)
+    }
+
+    @Test fun `controller routes transient request to registered educational engine`() = runBlocking {
+        val board = BreadboardCircuit().apply {
+            clockRunning = false
+            addBattery(0, 5, 5.0, "battery")
+            addResistor(0, 5, 1000, "r")
+            addWire(5, AD200Topology.TERM_POWER_GND, id = "ground")
+        }
+        val model = LegacyProjectMigration.migrate(ProjectPersistence.serialize(board))
+        val digital = DigitalSimulationEngine()
+        val educational = EducationalSimulationEngine()
+        val controller = SimulationController(this, listOf(digital, educational))
+        assertTrue(controller.start(model, AnalysisRequest.Transient(0.001, 0.002, useInitialConditions = true)))
+        val finished = withTimeout(5000) { controller.status.first { it is SimulationStatus.Finished } } as SimulationStatus.Finished
+        assertTrue(finished.result is SimulationResult.Success)
+        val router = SimulationController(this, listOf(digital, educational))
+        assertFalse(router.start(model, AnalysisRequest.OperatingPoint))
+        val failure = (router.status.value as SimulationStatus.Finished).result as SimulationResult.Failure
+        assertEquals(FailureKind.NOT_SUPPORTED, failure.kind)
+        controller.close()
+        router.close()
+    }
+
     @Test fun `rejects timed clock and analog components`() = runBlocking {
         val engine = DigitalSimulationEngine()
         val board = BreadboardCircuit()

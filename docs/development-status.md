@@ -1125,3 +1125,21 @@ unchanged.
   could not be executed here; no new feature-breadboard verification claim is
   made. JVM core tests are unchanged. Next: C-03/C-04 broader cross-engine and
   UI coverage, then device/UI validation when an SDK is available.
+
+
+## 2026-12-29 — C-04/C-05 cross-engine regression coverage
+
+- Based on `69b2ada`. Added JVM tests in `DigitalSimulationEngineTest` and
+  `EducationalSimulationEngineTest` (run via the standalone JVM build):
+  digital engine rejects unsupported request kinds; controller routes a
+  transient request to the registered educational engine and reports typed
+  NOT_SUPPORTED when no registered engine supports the request kind; the
+  educational engine rejects digital chips on the board, nonpositive step,
+  non-integer step/stop counts (INVALID_INPUT) and oversized step counts (LIMIT).
+  C-03/C-04/C-05 remain PARTIAL: broader engine/instrument integration and
+  device/UI validation remain.
+- PASS `:jvm-data:test --tests '*DigitalSimulationEngineTest'
+  --tests '*EducationalSimulationEngineTest'`: 11 tests, zero failures/skips.
+  Android runtime, native, full integration, APK and release gates NOT RUN.
+  Next: C-03/C-04 broader cross-engine and UI coverage, then device/UI
+  validation when an SDK is available.

@@ -29,4 +29,15 @@ class EducationalSimulationEngineTest {
         assertEquals(FailureKind.INVALID_INPUT, (engine.analyze(model, AnalysisRequest.Transient(0.1, 1.0, 0.2, true)) as SimulationResult.Failure).kind)
         assertEquals(FailureKind.INVALID_INPUT, (engine.analyze(model, AnalysisRequest.Transient(0.1, 1.0)) as SimulationResult.Failure).kind)
     }
+
+    @Test fun `rejects digital chips and non-integer or oversized step counts`() = runBlocking {
+        val chipBoard = BreadboardCircuit().apply { addChip("7400", 1, 10, id = "gate") }
+        val chipModel = LegacyProjectMigration.migrate(ProjectPersistence.serialize(chipBoard))
+        val engine = EducationalSimulationEngine()
+        assertEquals(FailureKind.NOT_SUPPORTED, (engine.analyze(chipModel, AnalysisRequest.Transient(0.001, 0.002, useInitialConditions = true)) as SimulationResult.Failure).kind)
+        val model = LegacyProjectMigration.migrate(ProjectPersistence.serialize(BreadboardCircuit()))
+        assertEquals(FailureKind.INVALID_INPUT, (engine.analyze(model, AnalysisRequest.Transient(0.0, 1.0, useInitialConditions = true)) as SimulationResult.Failure).kind)
+        assertEquals(FailureKind.INVALID_INPUT, (engine.analyze(model, AnalysisRequest.Transient(0.3, 1.0, useInitialConditions = true)) as SimulationResult.Failure).kind)
+        assertEquals(FailureKind.LIMIT, (engine.analyze(model, AnalysisRequest.Transient(0.001, 2.0, useInitialConditions = true)) as SimulationResult.Failure).kind)
+    }
 }
