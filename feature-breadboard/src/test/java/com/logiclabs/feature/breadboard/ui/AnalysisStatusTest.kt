@@ -57,4 +57,16 @@ class AnalysisStatusTest {
         assertNull(readEngineUiState(engine).failure)
     }
 
+    @Test fun pressedMomentaryPulserIsNotSilentlyLostFromSnapshot() {
+        validateSnapshotPulsers(false, false)
+        for ((a, b) in listOf(true to false, false to true, true to true)) {
+            try {
+                validateSnapshotPulsers(a, b)
+                fail("pressed pulser must be rejected")
+            } catch (e: UnsupportedSnapshotException) {
+                assertEquals(FailureKind.NOT_SUPPORTED, preparationFailure(e).kind)
+            }
+        }
+    }
+
 }

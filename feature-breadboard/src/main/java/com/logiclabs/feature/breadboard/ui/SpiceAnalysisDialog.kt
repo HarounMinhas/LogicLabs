@@ -62,12 +62,14 @@ internal fun readEngineUiState(engine: SimulationEngine): EngineUiState = try {
 }
 
 internal class AnalysisLimitException(message: String) : Exception(message)
+internal class UnsupportedSnapshotException(message: String) : Exception(message)
 
 internal fun preparationFailure(error: Exception): SimulationResult.Failure {
     if (error is CancellationException) throw error
     return SimulationResult.Failure(
         when (error) {
             is AnalysisLimitException -> FailureKind.LIMIT
+            is UnsupportedSnapshotException -> FailureKind.NOT_SUPPORTED
             is IllegalArgumentException -> FailureKind.INVALID_INPUT
             else -> FailureKind.ENGINE_ERROR
         },

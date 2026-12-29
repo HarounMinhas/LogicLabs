@@ -1084,3 +1084,16 @@ unchanged.
   :feature-breadboard:compileDebugKotlin`: 4 tests, zero failures/skips. Android
   runtime, native, full integration, APK and release gates NOT RUN. Next: C-05
   broader instrument integration and C-03 lifecycle acceptance.
+
+
+## 2026-12-29 — C-03 momentary input snapshot guard
+
+- Based on `045462935728c8341b66935779908280f5564c7c`. Snapshot dialogs
+  explicitly reject pressed pulsers as unsupported because the legacy snapshot
+  format does not encode their state; this prevents silently analyzing released
+  inputs. C-03 remains PARTIAL; broader ownership and Android runtime acceptance
+  remain outstanding.
+- PASS offline `:feature-breadboard:testDebugUnitTest --tests '*AnalysisStatusTest'
+  :feature-breadboard:compileDebugKotlin`: 5 tests, zero failures/skips. Android
+  runtime, native, full integration, APK and release gates NOT RUN. Next: C-05
+  broader instrument integration and C-03 lifecycle verification.

@@ -78,6 +78,7 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
                     require(dt.isFinite() && dt > 0 && (dt * n).isFinite()) { "Step must be finite and positive" }
                     AnalysisRequest.Transient(dt, dt * n, dt, true)
                 }
+                validateSnapshotPulsers(board.pulserAPressed, board.pulserBPressed)
                 val snapshot = ProjectPersistence.serialize(board)
                 val model = withContext(Dispatchers.Default) { LegacyProjectMigration.migrate(snapshot) }
                 if (currentVersion != requestedVersion) return@launch
@@ -139,5 +140,12 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
             }) { Text("Run") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+/** The legacy project snapshot does not encode momentary pulser state. */
+internal fun validateSnapshotPulsers(pulserA: Boolean, pulserB: Boolean) {
+    if (pulserA || pulserB) throw UnsupportedSnapshotException(
+        "Release the momentary pulsers before running a snapshot"
     )
 }
