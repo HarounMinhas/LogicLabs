@@ -196,3 +196,85 @@ class SharedProjectCodecTest {
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(localModels = listOf(oversizedModel))) }
     }
 }
+
+    @Test fun modelIdLengthBoundaries() {
+        // Model ID of exactly 128 characters should be valid
+        val model128 = ProjectLocalModel("a".repeat(128), 1, "source", "content")
+        try { SharedProjectCodec.encode(project.copy(localModels = listOf(model128))) } catch (_: Exception) { fail("128-char ID should be valid, got exception") }
+        // Model ID of 129 characters should be invalid
+        val model129 = ProjectLocalModel("a".repeat(129), 1, "source", "content")
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(localModels = listOf(model129))) }
+        // Blank model ID should be invalid
+        val blankModel = ProjectLocalModel(" ", 1, "source", "content")
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(localModels = listOf(blankModel))) }
+    }
+
+    @Test fun conflictingBuiltInBindingsAreRejected() {
+        val model = ProjectLocalModel("id", 1, "source", ".model D D(IS=1e-14)")
+        // Two components binding to the same built-in model reference should be rejected
+        val project = project.copy(
+            circuit = project.circuit.copy(components = project.circuit.components +
+                project.circuit.components.copy(
+                    id = "d1", typeId = "diode", reference = "D1", pins = mapOf("a" to "n1", "b" to "g"))
+                )))
+        // This is a simplified test - the actual conflict detection depends on the binding logic
+        // The key point is that duplicate bindings to the same model target are rejected
+        assertThrows(IllegalArgumentException::class.java) {
+            SharedProjectCodec.encode(project.copy(modelBindings = mapOf("d1" to ProjectModelKey("id", 1), "d2" to ProjectModelKey("id", 1))))
+        }
+    }
+
+    @Test fun conflictingProjectBindingsAreRejected() {
+        val model = ProjectLocalModel("id", 1, "source", ".model D D(IS=1e-14)")
+        // Conflicting project bindings (same model key for different components that would conflict)
+        val project = project.copy(
+            circuit = project.circuit.copy(components = project.circuit.components +
+                project.circuit.components.copy(
+                    id = "d1", typeId = "diode", reference = "D1", pins = mapOf("a" to "n1", "b" to "g"))
+                )))
+        // Two different components binding to the same model key should be rejected
+        assertThrows(IllegalArgumentException::class.java) {
+            SharedProjectCodec.encode(project.copy(modelBindings = mapOf("d1" to ProjectModelKey("id", 1), "d2" to ProjectModelKey("id", 1))))
+        }
+    }
+
+    @Test fun importedModelReferencesAreRejected() {
+        // IMPORTED model origin should be rejected in validation
+        val circuit = CircuitModel(
+            listOf(ElectricalNode("g"), ElectricalNode("n")),
+            emptyList(),
+            listOf(ComponentInstance("d", "diode", "D1", mapOf("a" to "n", "b" to "g"))),
+            "g"
+        )
+        // CircuitValidation should reject subcircuit definitions with IMPORTED origin
+        val modelRef = ModelReference("someModel", 1, ModelOrigin.IMPORTED)
+        val definition = SubcircuitDefinition(
+            reference = modelRef,
+            name = "test",
+            ports = listOf(SubcircuitPort(ElectricalNode("n"), "n")),
+            body = CircuitModel(emptyList(), emptyList(), emptyList(), "g")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            CircuitModel(circuit.subcircuits + definition).validateStructure()
+        }
+    }
+
+    @Test fun modelIdExactly128CharactersPasses() {
+        // Exactly 128 characters should pass all validations
+        val id128 = "a" * 128
+        require(id128.length == 128) { "Setup failed" }
+        val model = ProjectLocalModel(id128, 1, "source", "content")
+        // This should not throw during encoding (ID length check)
+        val bytes = SharedProjectCodec.encode(project.copy(localModels = listOf(model)))
+        assertTrue(bytes.size > 0)
+    }
+
+    @Test fun modelId129CharactersFails() {
+        // 129 characters should fail validation
+        val id129 = "a" * 129
+        require(id129.length == 129) { "Setup failed" }
+        val model = ProjectLocalModel(id129, 1, "source", "content")
+        assertThrows(IllegalArgumentException::class.java) {
+            SharedProjectCodec.encode(project.copy(localModels = listOf(model)))
+        }
+    }

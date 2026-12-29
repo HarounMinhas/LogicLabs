@@ -75,7 +75,7 @@ object SharedProjectCodec {
         val keys = localModels.map { ProjectModelKey(it.id, it.version) }
         require(keys.distinct().size == keys.size) { "Duplicate local model" }
         for (model in localModels) {
-            require(model.id.isNotBlank() && model.version > 0 && model.source.isNotBlank() && model.source.length <= 4096) { "Invalid local model metadata" }
+            require(model.id.isNotBlank() && model.id.length <= 128 && model.version > 0 && model.source.isNotBlank() && model.source.length <= 4096) { "Invalid local model metadata" }
             encodeText(model.id)
             encodeText(model.source)
             encodeText(model.content, MAX_MODEL_CONTENT)

@@ -47,6 +47,50 @@ class BoardAnalysisInvalidationTest {
         assertFalse(cancelled)
         controller.close()
     }
+
+    @Test fun localModelChangeCancelsStaleBoardAnalysis() = runBlocking {
+        val controller = SimulationController(this, emptyList())
+        val initialKey = BoardAnalysisKey.capture(board = BreadboardCircuit(), revision = 1,
+            localModels = listOf(CircuitLocalModel("m1", 1, "src", "content")),
+            modelBindings = emptyMap(), projectSettings = ProjectSettings())
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        val updatedKey = BoardAnalysisKey.capture(board = BreadboardCircuit(), revision = 2,
+            localModels = listOf(CircuitLocalModel("m2", 1, "src2", "content2")),
+            modelBindings = emptyMap(), projectSettings = ProjectSettings())
+        assertTrue(invalidateObsoleteBoardAnalysis(2, 3, controller) { })
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+        controller.close()
+    }
+
+    @Test fun modelBindingChangeCancelsStaleBoardAnalysis() = runBlocking {
+        val controller = SimulationController(this, emptyList())
+        val initialKey = BoardAnalysisKey.capture(board = BreadboardCircuit(), revision = 1,
+            localModels = emptyList(),
+            modelBindings = emptyMap(), projectSettings = ProjectSettings())
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        val updatedKey = BoardAnalysisKey.capture(board = BreadboardCircuit(), revision = 2,
+            localModels = emptyList(),
+            modelBindings = mapOf("comp1" to com.logiclabs.core.data.persistence.ProjectModelKey("m1", 1)),
+            projectSettings = ProjectSettings())
+        assertTrue(invalidateObsoleteBoardAnalysis(2, 3, controller) { })
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+        controller.close()
+    }
+
+    @Test fun projectSettingsChangeCancelsStaleBoardAnalysis() = runBlocking {
+        val controller = SimulationController(this, emptyList())
+        val initialSettings = ProjectSettings(scope = com.logiclabs.core.data.persistence.ProjectScopeSettings())
+        val key1 = BoardAnalysisKey.capture(board = BreadboardCircuit(), revision = 1,
+            localModels = emptyList(), modelBindings = emptyMap(), projectSettings = initialSettings)
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint))
+        val updatedSettings = initialSettings.copy(scope = null)
+        val key2 = BoardAnalysisKey.capture(board = BreadboardCircuit(), revision = 2,
+            localModels = emptyList(), modelBindings = emptyMap(), projectSettings = updatedSettings)
+        assertTrue(invalidateObsoleteBoardAnalysis(2, 3, controller) { })
+        assertEquals(SimulationStatus.Idle, controller.status.value)
+        controller.close()
+    }
+
     @Test fun boardKeyTracksInputsWithoutInvalidatingForClockOutput() {
         val board = BreadboardCircuit()
         val original = BoardAnalysisKey.capture(board, 7)

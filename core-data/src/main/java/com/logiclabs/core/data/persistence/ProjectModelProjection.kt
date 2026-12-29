@@ -37,9 +37,13 @@ object ProjectModelProjection {
             "Model binding refers to an unknown component or model"
         }
         if (bindings.isEmpty()) return circuit
+        // Enforce nonblank model IDs with maximum length of 128
+        for (key in bindings.keys) {
+            require(key.id.isNotBlank() && key.id.length <= 128) { "Model ID must be nonblank and at most 128 characters" }
+        }
         val definitions = bindings.values.distinct().map { key ->
             val model = library.getValue(key)
-            require(model.id.isNotBlank() && model.version > 0 && model.source.isNotBlank()) {
+            require(model.id.isNotBlank() && model.id.length <= 128 && model.version > 0 && model.source.isNotBlank()) {
                 "Invalid local model metadata"
             }
             CircuitLocalModel(model.id, model.version, model.source, model.content)
@@ -53,8 +57,21 @@ object ProjectModelProjection {
             val key = definition.id to definition.version
             existing[key]?.let { require(it == definition) { "Conflicting local model definition" } }
         }
+        // Prevent explicit bindings from silently overriding existing built-in or conflicting model references.
+        // Permit identical compatible references only; reject if the new reference differs from the
+        // component's current model unless the new reference is the same id/version.
+        val currentModels = circuit.components.associateBy { it.id to it.model }
+        val updates = bindings.mapValues { (componentId, key) -> {
+            val current = currentModels[componentId]
+            // If the component already has a model reference, only permit an identical compatible reference.
+            if (current != null) {
+                require(current.id == key.id && current.version == key.version) {
+                    "Binding would override existing model reference with incompatible key ${key.id}(${key.version})"
+                }
+            }
+            ModelReference(key.id, key.version, ModelOrigin.PROJECT)
+        } }
         val merged = circuit.localModels + definitions.filter { (it.id to it.version) !in existing }
-        val updates = bindings.mapValues { (_, key) -> ModelReference(key.id, key.version, ModelOrigin.PROJECT) }
         return circuit.copy(
             components = circuit.components.map { part -> updates[part.id]?.let { part.copy(model = it) } ?: part },
             localModels = merged
@@ -64,7 +81,7 @@ object ProjectModelProjection {
     /** Explicit validation for UI actions; returns canonical declarations or rejects the first bad model. */
     fun validate(localModels: List<ProjectLocalModel>, bindings: Map<String, ProjectModelKey>): List<RestrictedModel> {
         require(localModels.size <= 128) { "Too many local models" }
-        require(localModels.all { it.id.isNotBlank() && it.version > 0 && it.source.isNotBlank() && it.source.length <= 4096 }) {
+        require(localModels.all { it.id.isNotBlank() && it.id.length <= 128 && it.version > 0 && it.source.isNotBlank() && it.source.length <= 4096 }) {
             "Invalid local model metadata"
         }
         require(localModels.all { it.content.length <= MAX_LOCAL_MODEL_CONTENT }) { "Local model content oversized" }

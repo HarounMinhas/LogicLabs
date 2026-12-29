@@ -40,8 +40,24 @@ object SpiceNetlistCompiler {
         val parsed = linkedMapOf<String, RestrictedModel>()
         for (instance in circuit.components) {
             val explicitModel = explicit[instance.id]
-            val reference = instance.model?.takeIf { it.origin != ModelOrigin.BUILT_IN }
+            val reference = instance.model?.takeIf { origin -> origin == ModelOrigin.PROJECT }
+            // Prevent explicit bindings from silently overriding existing built-in or conflicting model references.
+            // Permit identical compatible references only: the explicit binding's model name must match the
+            // component's existing model ID. IMPORTED origins are always rejected; PROJECT and BUILT_IN
+            // models may only be overridden by an explicit binding referencing the identical model name.
+            if (instance.model != null) {
+                if (instance.model.origin == ModelOrigin.IMPORTED && explicitModel != null) {
+                    throw IllegalArgumentException("Explicit binding may not override IMPORTED model reference ${instance.model.id}")
+                }
+                // Identical compatible reference: explicit binding model name must match existing model ID
+                if (explicitModel != null && explicitModel.name != instance.model.id) {
+                    throw IllegalArgumentException("Explicit binding ${explicitModel.name} conflicts with existing model ${instance.model.id}")
+                }
+            }
             if (reference != null) {
+                if (reference.origin != ModelOrigin.PROJECT) {
+                    throw IllegalArgumentException("IMPORTED model references are not supported in local model resolution")
+                }
                 val parsedLocal = requireNotNull(parsedLibrary[reference.id to reference.version]) {
                     "Unknown local model: ${reference.id}"
                 }

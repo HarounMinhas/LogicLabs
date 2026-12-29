@@ -12,6 +12,7 @@ import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.circuit.SimulationEngine
 import com.logiclabs.core.data.persistence.ProjectLocalModel
 import com.logiclabs.core.data.persistence.ProjectModelKey
+import com.logiclabs.core.data.persistence.ProjectSettings
 import com.logiclabs.core.bridge.model.PassiveComponent
 import java.util.Locale
 

@@ -2,6 +2,8 @@ package com.logiclabs.feature.breadboard.ui
 
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.bridge.model.SimulationMode
+import com.logiclabs.core.circuit.CircuitLocalModel
+import com.logiclabs.core.data.persistence.ProjectSettings
 
 /** Values consumed by the snapshot mapping in addition to the editor's project revision. */
 internal data class BoardAnalysisKey(

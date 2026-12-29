@@ -32,7 +32,7 @@ fun CircuitModel.validateStructure() {
     require(library.size == subcircuits.size) { "Duplicate subcircuit ID" }
     for (definition in subcircuits) {
         val ref = definition.reference
-        require(ref.id.validId() && ref.version > 0 && ref.origin != ModelOrigin.BUILT_IN) { "Invalid subcircuit reference" }
+        require(ref.id.validId() && ref.version > 0 && ref.origin == ModelOrigin.PROJECT) { "Invalid subcircuit reference: only PROJECT origin allowed" }
         require(definition.name.isNotBlank() && definition.body.subcircuits.isEmpty() && definition.body.ad200 == null) { "Invalid or nested library" }
         require(definition.ports.size in 1..SubcircuitDefinition.MAX_PORTS) { "Invalid port count" }
         require(definition.ports.all { it.pin.id.validId() } &&
