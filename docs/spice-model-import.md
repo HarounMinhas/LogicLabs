@@ -39,3 +39,10 @@ other dialects are rejected. `SharedProjectCodec.validateLocalModels` opts in to
 this validation; decoding older stored text remains lossless. The returned data
 is not yet used by the compiler or native engine. Built-in name collisions,
 comprehensive parameter coverage and electrical verification remain open.
+
+Explicit `SpiceNetlistCompiler.compileWithLocalModels` bindings associate a
+component ID with one restricted declaration. The compiler reparses every
+declaration, rejects model/component type mismatches and case-insensitive
+built-in or conflicting local names, then regenerates numeric model lines from
+validated fields. This API is not yet connected to simulation engines or the
+editor; native execution and electrical accuracy have not been verified.

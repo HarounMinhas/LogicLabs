@@ -22,7 +22,19 @@ object SpiceNetlistCompiler {
     const val MAX_SAMPLES = 100_000
     private fun number(x: Double) = EngineeringUnits.spice(x)
 
-    fun compile(circuit: CircuitModel, analysis: AnalysisRequest): SpiceNetlist {
+    fun compile(circuit: CircuitModel, analysis: AnalysisRequest): SpiceNetlist =
+        compileWithLocalModels(circuit, analysis, emptyMap())
+
+    /** Explicit per-component bindings; every declaration is parsed before it can reach SPICE. */
+    fun compileWithLocalModels(circuit: CircuitModel, analysis: AnalysisRequest, bindings: Map<String, String>): SpiceNetlist {
+        require(bindings.size <= MAX_COMPONENTS) { "Too many model bindings" }
+        val parsed = bindings.mapValues { RestrictedSpiceModel.parse(it.value) }
+        require(circuit.components.map { it.id }.toSet().containsAll(parsed.keys)) { "Unknown model binding component" }
+        val builtinNames = ComponentCatalog.models.keys.map { it.uppercase(Locale.ROOT) }.toSet()
+        require(parsed.values.none { it.name in builtinNames }) { "Local model collides with built-in model" }
+        require(parsed.values.groupBy { it.name }.values.all { entries -> entries.distinct().size == 1 }) {
+            "Conflicting local model name"
+        }
         require(circuit.ad200 == null) { "AD-200 projects require an explicit simulation projection" }
         require(circuit.subcircuits.isEmpty()) {
             "Subcircuit compilation is not supported"
@@ -43,6 +55,7 @@ object SpiceNetlistCompiler {
         val out = mutableListOf("LogicLabs circuit")
         val diagnostics = mutableListOf<String>()
         val models = sortedSetOf<String>()
+        val localModels = sortedMapOf<String, RestrictedModel>()
         val elementNames = linkedMapOf<String, String>()
         val vectors = linkedSetOf<String>()
         val adjacency = roots.associateWith { mutableSetOf<String>() }
@@ -69,8 +82,18 @@ object SpiceNetlistCompiler {
             val connected = instance.pins.values.map { root(it) }
             // Connectivity warning is topological, not a DC path/convergence guarantee.
             for (r in connected) adjacency.getValue(r).addAll(connected)
-            val model = def.modelId
-            if (model != null) models.add(model)
+            val local = parsed[instance.id]
+            if (local != null) {
+                val expectedType = when (instance.typeId) {
+                    "diode", "led" -> "D"
+                    "npn" -> "NPN"; "pnp" -> "PNP"; "nmos" -> "NMOS"; "pmos" -> "PMOS"; "njfet" -> "NJF"
+                    else -> throw IllegalArgumentException("Component does not accept a local model")
+                }
+                require(local.type == expectedType) { "Local model type does not match component" }
+                localModels[local.name] = local
+            }
+            val model = local?.name ?: def.modelId
+            if (local == null && model != null) models.add(model)
             if (def.spiceKind in setOf(SpiceKind.VOLTAGE, SpiceKind.SINE, SpiceKind.PULSE, SpiceKind.VCVS)) {
                 val resistance = instance.parameters["seriesResistance"] ?: 0.0
                 require(a != b || resistance > 0) { "Shorted ideal voltage source: ${instance.reference}" }
@@ -117,6 +140,11 @@ object SpiceNetlistCompiler {
         if (seen.size != roots.size) diagnostics.add("Floating connected island; ngspice may reject the operating point")
         if (models.isNotEmpty()) diagnostics.add("Semiconductor models are generic, not manufacturer-calibrated")
         models.forEach { out.add(ComponentCatalog.models.getValue(it)) }
+        if (localModels.isNotEmpty()) diagnostics.add("Local models are user-supplied and not independently calibrated")
+        localModels.values.forEach { local ->
+            val parameters = local.parameters.entries.joinToString(" ") { (key, value) -> "$key=${number(value)}" }
+            out.add(".model ${local.name} ${local.type}($parameters)")
+        }
         for (n in names.values.sorted()) if (n != "0") vectors.add("v($n)")
         require(vectors.isNotEmpty()) { "No result vectors" }
         out.add(".save " + vectors.joinToString(" "))

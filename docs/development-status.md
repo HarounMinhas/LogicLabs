@@ -962,3 +962,16 @@ unchanged.
   a bounded completion wait replaced it and the retry passed. Native, device,
   full integration, APK and release gates NOT RUN. Next: broaden invalidation
   and debounce integration and test actual Android lifecycle.
+
+## 2026-12-29 — H-03 restricted model compiler bindings
+
+- Based on `bc6e522874485a6e8271e9a1d85e760e0e70333e`. Explicit per-component
+  local model bindings are reparsed, type-checked and emitted canonically; built-in
+  and conflicting model-name collisions are rejected. Default compilation remains
+  unchanged. H-03 remains PARTIAL: simulation engine and editor integration,
+  native execution and electrical verification remain open.
+- PASS offline JDK 17 Gradle `-p jvm-build :core-circuit:test --tests
+  '*SpiceCompilerTest' --tests '*RestrictedSpiceModelTest'`: 9 and 2 tests,
+  zero failures/errors/skips; targeted Kotlin compilation passed. Backlog check
+  PASS. Native, device, full regression, APK and release gates NOT RUN.
+  Next: bind persisted model selections to an engine without changing its lifecycle.

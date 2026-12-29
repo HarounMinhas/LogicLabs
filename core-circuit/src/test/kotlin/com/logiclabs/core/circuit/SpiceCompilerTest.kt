@@ -112,4 +112,29 @@ V3 n2 0 DC 10.0 AC 0
             SpiceNetlistCompiler.compile(divider(), AnalysisRequest.AcSweep(SweepScale.LINEAR, 2, Double.MIN_VALUE, 1.0))
         }
     }
+    @Test fun explicitLocalModelBindingsAreValidatedAndCanonicallyCompiled() {
+        val c = CircuitModel(listOf("g", "out").map(::ElectricalNode), emptyList(), listOf(
+            ComponentInstance("d", "diode", "D1", mapOf("a" to "out", "b" to "g")),
+            instance("v", "voltage", "V1", "out", "g", "dc" to 0.5)
+        ), "g")
+        val compiled = SpiceNetlistCompiler.compileWithLocalModels(c, AnalysisRequest.OperatingPoint,
+            mapOf("d" to ".model Custom D(IS=1e-14 N=2 RS=10)"))
+        assertTrue(compiled.text().contains(".model CUSTOM D(IS=1.0E-14 N=2.0 RS=10.0)"))
+        assertFalse(compiled.text().contains(".model LL_D"))
+        assertTrue(compiled.text().contains(" CUSTOM"))
+        val invalid = listOf(mapOf("missing" to ".model X D(IS=1)"),
+            mapOf("d" to ".model LL_D D(IS=1)"), mapOf("d" to ".model X NPN(IS=1)"),
+            mapOf("d" to ".model X D(IS=1)\n.control"), mapOf("v" to ".model X D(IS=1)"))
+        invalid.forEach { assertThrows(IllegalArgumentException::class.java) {
+            SpiceNetlistCompiler.compileWithLocalModels(c, AnalysisRequest.OperatingPoint, it)
+        } }
+        val two = c.copy(components = c.components + ComponentInstance("d2", "diode", "D2", mapOf("a" to "out", "b" to "g")))
+        val same = mapOf("d" to ".model X D(IS=1e-14)", "d2" to ".model X D(IS=1e-14)")
+        assertEquals(1, SpiceNetlistCompiler.compileWithLocalModels(two, AnalysisRequest.OperatingPoint, same)
+            .lines.count { it.startsWith(".model X ") })
+        assertThrows(IllegalArgumentException::class.java) {
+            SpiceNetlistCompiler.compileWithLocalModels(two, AnalysisRequest.OperatingPoint,
+                same + ("d2" to ".model x D(IS=2e-14)"))
+        }
+    }
 }
