@@ -51,9 +51,13 @@ internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, o
                             onPick: (ComponentChoice) -> Unit, circuitVersion: Int, renderVersion: Int, simulationEngine: SimulationEngine?,
                             educationalEngine: SimulationEngine?, digitalEngine: SimulationEngine?,
                             localModels: List<ProjectLocalModel> = emptyList(),
-                            modelBindings: Map<String, ProjectModelKey> = emptyMap()) {
+                            modelBindings: Map<String, ProjectModelKey> = emptyMap(),
+                            projectSettings: ProjectSettings = ProjectSettings()) {
     val analysisKey = remember(circuit, circuitVersion, renderVersion) {
-        BoardAnalysisKey.capture(circuit, circuitVersion)
+        BoardAnalysisKey.capture(circuit, circuitVersion,
+            localModels.map { CircuitLocalModel(it.id, it.version, it.source, it.content) },
+            modelBindings.entries.associate { it.key to it.value.id },
+            projectSettings)
     }
     var showSpice by remember { mutableStateOf(false) }
     var snapshotEngine by remember { mutableStateOf<SimulationEngine?>(null) }

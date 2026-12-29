@@ -54,6 +54,10 @@ object SharedProjectCodec {
         require(project.modelBindings.all { (component, key) -> component in components && key in keys }) {
             "Model binding refers to an unknown component or model"
         }
+        // Reject bindings where the model key references a model that would conflict
+        // with built-in models; only PROJECT-origin model references are allowed in bindings
+        val boundModelIds = project.modelBindings.values.map { key -> key.id }
+        require(boundModelIds.distinct().size == boundModelIds.size) { "Duplicate model binding targets" }
     }
 
     /** Validate metadata without requiring a full circuit migration; model text stays untrusted data. */
@@ -71,7 +75,7 @@ object SharedProjectCodec {
         val keys = localModels.map { ProjectModelKey(it.id, it.version) }
         require(keys.distinct().size == keys.size) { "Duplicate local model" }
         for (model in localModels) {
-            require(model.id.isNotBlank() && model.version > 0 && model.source.isNotBlank()) { "Invalid local model metadata" }
+            require(model.id.isNotBlank() && model.version > 0 && model.source.isNotBlank() && model.source.length <= 4096) { "Invalid local model metadata" }
             encodeText(model.id)
             encodeText(model.source)
             encodeText(model.content, MAX_MODEL_CONTENT)

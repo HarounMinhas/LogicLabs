@@ -111,7 +111,7 @@ private fun CircuitModel.validateScope(library: Map<String, SubcircuitDefinition
         } else {
             val def = requireNotNull(ComponentCatalog.find(part.typeId)) { "Unsupported component: ${part.typeId}" }
             val builtInModel = def.modelId?.let { ModelReference(it, def.modelVersion) }
-            val localModel = part.model?.takeIf { it.origin != ModelOrigin.BUILT_IN }
+            val localModel = part.model?.takeIf { it.origin == ModelOrigin.PROJECT }
             require(part.model == null || part.model == builtInModel ||
                 (localModel != null && localModel.id to localModel.version in localModelSet)) {
                 "External or mismatched model not supported"

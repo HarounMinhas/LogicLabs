@@ -13,12 +13,17 @@ internal data class BoardAnalysisKey(
     val stoppedClockHigh: Boolean,
     val pulserA: Boolean,
     val pulserB: Boolean,
-    val simulationMode: SimulationMode
+    val simulationMode: SimulationMode,
+    val localModels: List<CircuitLocalModel> = emptyList(),
+    val modelBindings: Map<String, String> = emptyMap(),
+    val projectSettings: ProjectSettings = ProjectSettings()
 ) {
     companion object {
-        fun capture(board: BreadboardCircuit, revision: Int) = BoardAnalysisKey(
+        fun capture(board: BreadboardCircuit, revision: Int, localModels: List<CircuitLocalModel> = emptyList(),
+            modelBindings: Map<String, String> = emptyMap(), projectSettings: ProjectSettings = ProjectSettings()) = BoardAnalysisKey(
             revision, board.masterPower, board.switches.toList(), board.clockFrequencyHz,
-            board.clockRunning, !board.clockRunning && board.clockState, board.pulserAPressed, board.pulserBPressed, board.simulationMode
+            board.clockRunning, !board.clockRunning && board.clockState, board.pulserAPressed, board.pulserBPressed, board.simulationMode,
+            localModels, modelBindings, projectSettings
         )
     }
 }

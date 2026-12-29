@@ -178,4 +178,21 @@ class SharedProjectCodecTest {
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(original.copy(modelBindings = mapOf("missing" to ProjectModelKey("local", 2)))) }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.compileWithLocalModels(original.copy(localModels = listOf(model.copy(content = ".include file"))), AnalysisRequest.OperatingPoint) }
     }
+
+    @Test fun localModelSourceLengthBoundary() {
+        // Source length 4096 is valid
+        val validModel = ProjectLocalModel("valid", 1, "a".repeat(4096), "content")
+        try { SharedProjectCodec.encode(project.copy(localModels = listOf(validModel))) } catch (_: Exception) { fail("Expected success, got exception") }
+        // Source length 4097 is invalid
+        val oversizedModel = ProjectLocalModel("oversized", 1, "a".repeat(4097), "content")
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(localModels = listOf(oversizedModel))) }
+        // Source empty is invalid
+        val emptyModel = ProjectLocalModel("empty", 1, "", "content")
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(localModels = listOf(emptyModel))) }
+    }
+
+    @Test fun localModelContentOversized() {
+        val oversizedModel = ProjectLocalModel("oversized", 1, "source", "x".repeat(1024 * 1024 + 1))
+        assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(project.copy(localModels = listOf(oversizedModel))) }
+    }
 }

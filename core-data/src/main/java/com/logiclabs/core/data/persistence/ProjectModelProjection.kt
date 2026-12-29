@@ -4,6 +4,7 @@ import com.logiclabs.core.bridge.circuit.Ad200CircuitAdapter
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.circuit.CircuitLocalModel
 import com.logiclabs.core.circuit.CircuitModel
+import com.logiclabs.core.circuit.MAX_LOCAL_MODEL_CONTENT
 import com.logiclabs.core.circuit.ModelOrigin
 import com.logiclabs.core.circuit.ModelReference
 import com.logiclabs.core.circuit.RestrictedModel
@@ -63,9 +64,10 @@ object ProjectModelProjection {
     /** Explicit validation for UI actions; returns canonical declarations or rejects the first bad model. */
     fun validate(localModels: List<ProjectLocalModel>, bindings: Map<String, ProjectModelKey>): List<RestrictedModel> {
         require(localModels.size <= 128) { "Too many local models" }
-        require(localModels.all { it.id.isNotBlank() && it.version > 0 && it.source.isNotBlank() }) {
+        require(localModels.all { it.id.isNotBlank() && it.version > 0 && it.source.isNotBlank() && it.source.length <= 4096 }) {
             "Invalid local model metadata"
         }
+        require(localModels.all { it.content.length <= MAX_LOCAL_MODEL_CONTENT }) { "Local model content oversized" }
         val keys = localModels.map { ProjectModelKey(it.id, it.version) }
         require(keys.distinct().size == keys.size) { "Duplicate local model" }
         val models = RestrictedSpiceModel.parseUnique(localModels.map { it.content })

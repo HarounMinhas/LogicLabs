@@ -69,4 +69,31 @@ class SubcircuitTest {
         rejects(root.copy(subcircuits = chain.reversed()))
         rejects(scope.copy(subcircuits = (0..SubcircuitDefinition.MAX_DEFINITIONS).map { definition("d$it") }))
     }
+
+    @Test fun localModelSourceLengthBounds() {
+        // Source length 4096 is valid
+        val validModel = CircuitLocalModel("valid", 1, "a".repeat(4096), ".model Valid D(IS=1e-14)")
+        CircuitModel(listOf("g", "out").map(::ElectricalNode), emptyList(), listOf(), "g",
+            localModels = listOf(validModel)).validateStructure()
+        // Source length 4097 is invalid
+        val oversizedModel = CircuitLocalModel("oversized", 1, "a".repeat(4097), ".model Oversized D(IS=1e-14)")
+        assertThrows(IllegalArgumentException::class.java) {
+            CircuitModel(listOf("g", "out").map(::ElectricalNode), emptyList(), listOf(), "g",
+                localModels = listOf(oversizedModel)).validateStructure()
+        }
+        // Empty source is invalid
+        val emptyModel = CircuitLocalModel("empty", 1, "", ".model Empty D(IS=1e-14)")
+        assertThrows(IllegalArgumentException::class.java) {
+            CircuitModel(listOf("g", "out").map(::ElectricalNode), emptyList(), listOf(), "g",
+                localModels = listOf(emptyModel)).validateStructure()
+        }
+    }
+
+    @Test fun localModelContentOversized() {
+        val oversizedModel = CircuitLocalModel("oversized", 1, "source", "x".repeat(1024 * 1024 + 1))
+        assertThrows(IllegalArgumentException::class.java) {
+            CircuitModel(listOf("g", "out").map(::ElectricalNode), emptyList(), listOf(), "g",
+                localModels = listOf(oversizedModel)).validateStructure()
+        }
+    }
 }
