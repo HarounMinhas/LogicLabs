@@ -250,7 +250,7 @@ fun BreadboardCanvas(
                 secondSocket = null
                 placementError = ""
                 showComponents = false
-            }, renderVersion, simulationEngine, educationalEngine, digitalEngine)
+            }, circuitVersion, renderVersion, simulationEngine, educationalEngine, digitalEngine)
             if (placement != null) {
                 Box(Modifier.fillMaxSize().pointerInput(placement) {
                     detectTapGestures { point ->
