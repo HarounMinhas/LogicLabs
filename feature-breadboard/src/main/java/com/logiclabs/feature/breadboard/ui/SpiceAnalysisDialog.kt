@@ -118,6 +118,10 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
             clearResults()
         }
     }
+    StopAnalysisOnBackground {
+        stopAnalysis(controller, runJob)
+        clearResults()
+    }
     fun acceptResult(result: SimulationResult, kind: AnalysisKind, messages: List<String> = emptyList()) {
         when (result) {
             is SimulationResult.Success -> {

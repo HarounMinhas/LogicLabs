@@ -998,3 +998,16 @@ unchanged.
   '*SharedProjectCodecTest'`: 9 tests, zero failures/errors/skips; Kotlin compiled.
   Backlog check PASS. Native/electrical execution, device, full regression, APK,
   security, license and release gates NOT RUN. Next: engine and editor integration.
+
+
+## 2026-12-29 — C-03 background analysis cancellation
+
+- Based on `65210139e59d788352c3ce4c4c869c3ac61a5d4a`. Snapshot and SPICE
+  dialogs request cancellation and clear results on lifecycle stop; pending
+  automatic reruns are cancelled and disabled. Controller cleanup continues to
+  serialize subsequent starts. C-03 remains PARTIAL: app-wide ownership and
+  actual Android lifecycle verification are outstanding; C-04/C-05 remain partial.
+- PASS offline `:feature-breadboard:testDebugUnitTest --tests
+  '*AnalysisLifecycleTest' :feature-breadboard:compileDebugKotlin`: 1 test, zero
+  failures/skips. Device, native, full integration, APK and release gates NOT RUN.
+  Next: broaden owner integration and C-05 invalidation coverage.

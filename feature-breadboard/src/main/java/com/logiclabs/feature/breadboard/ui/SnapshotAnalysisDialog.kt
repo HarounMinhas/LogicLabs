@@ -40,6 +40,13 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
     val currentVersion by rememberUpdatedState(analysisKey)
     var autoRun by remember { mutableStateOf(false) }
     var runGeneration by remember { mutableLongStateOf(0L) }
+    StopAnalysisOnBackground {
+        autoRun = false
+        stopAnalysis(controller, runJob) { debouncer.cancel() }
+        showResult = false
+        error = null
+        resultVersion = null
+    }
     LaunchedEffect(analysisKey) {
         if (invalidateObsoleteBoardAnalysis(resultVersion, analysisKey, controller) { runJob?.cancel() }) {
             showResult = false
