@@ -38,8 +38,8 @@ object ProjectModelProjection {
         }
         if (bindings.isEmpty()) return circuit
         // Enforce nonblank model IDs with maximum length of 128
-        for (key in bindings.keys) {
-            require(key.id.isNotBlank() && key.id.length <= 128) { "Model ID must be nonblank and at most 128 characters" }
+        for (projectModelKey in bindings.values) {
+            require(projectModelKey.id.isNotBlank() && projectModelKey.id.length <= 128) { "Model ID must be nonblank and at most 128 characters" }
         }
         val definitions = bindings.values.distinct().map { key ->
             val model = library.getValue(key)

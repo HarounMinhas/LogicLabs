@@ -40,7 +40,7 @@ object SpiceNetlistCompiler {
         val parsed = linkedMapOf<String, RestrictedModel>()
         for (instance in circuit.components) {
             val explicitModel = explicit[instance.id]
-            val reference = instance.model?.takeIf { origin -> origin == ModelOrigin.PROJECT }
+            val reference = instance.model?.takeIf { it.origin == ModelOrigin.PROJECT }
             // Prevent explicit bindings from silently overriding existing built-in or conflicting model references.
             // Permit identical compatible references only: the explicit binding's model name must match the
             // component's existing model ID. IMPORTED origins are always rejected; PROJECT and BUILT_IN
