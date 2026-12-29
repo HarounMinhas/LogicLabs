@@ -12,8 +12,11 @@ object CircuitProjectCodec {
     private const val MAGIC = 0x4c4c4350 // LLCP
     private const val VERSION = 1
     private const val BOARD_VERSION = 2
+    private const val VERSION_WITH_MODELS = 3
+    private const val BOARD_VERSION_WITH_MODELS = 4
     private const val MAX_BYTES = 16 * 1024 * 1024
     private const val MAX_TEXT_BYTES = 4096
+    private const val MAX_MODEL_CONTENT_BYTES = 1024 * 1024
 
     fun encode(circuit: CircuitModel): ByteArray {
         circuit.validateStructure()
@@ -29,7 +32,13 @@ object CircuitProjectCodec {
         }
         val out = DataOutputStream(buffer)
         out.writeInt(MAGIC)
-        out.writeInt(if (circuit.ad200 == null) VERSION else BOARD_VERSION)
+        val version = when {
+            circuit.ad200 == null && circuit.localModels.isEmpty() -> VERSION
+            circuit.ad200 == null -> VERSION_WITH_MODELS
+            circuit.localModels.isEmpty() -> BOARD_VERSION
+            else -> BOARD_VERSION_WITH_MODELS
+        }
+        out.writeInt(version)
         circuit.ad200?.let { out.layout(it) }
         out.scope(circuit)
         out.writeInt(circuit.subcircuits.size)
@@ -46,6 +55,15 @@ object CircuitProjectCodec {
             }
             out.scope(def.body)
         }
+        if (version >= VERSION_WITH_MODELS) {
+            out.writeInt(circuit.localModels.size)
+            for (model in circuit.localModels) {
+                out.text(model.id)
+                out.writeInt(model.version)
+                out.text(model.source)
+                out.text(model.content, MAX_MODEL_CONTENT_BYTES)
+            }
+        }
         return buffer.toByteArray()
     }
 
@@ -54,9 +72,10 @@ object CircuitProjectCodec {
         val input = DataInputStream(bytes.inputStream())
         try {
             require(input.readInt() == MAGIC) { "Unknown project format" }
-            val layout = when (input.readInt()) {
-                VERSION -> null
-                BOARD_VERSION -> input.layout()
+            val version = input.readInt()
+            val layout = when (version) {
+                VERSION, VERSION_WITH_MODELS -> null
+                BOARD_VERSION, BOARD_VERSION_WITH_MODELS -> input.layout()
                 else -> throw IllegalArgumentException("Unknown project version")
             }
             val root = input.scope(layout)
@@ -70,8 +89,14 @@ object CircuitProjectCodec {
                 }
                 SubcircuitDefinition(ref, name, ports, input.scope())
             }
+            val models = if (version >= VERSION_WITH_MODELS) {
+                List(input.count(MAX_LOCAL_MODELS)) {
+                    CircuitLocalModel(input.text(), input.readInt(), input.text(),
+                        input.text(MAX_MODEL_CONTENT_BYTES))
+                }
+            } else emptyList()
             require(input.read() == -1) { "Trailing project data" }
-            return root.copy(subcircuits = library).also { it.validateStructure() }
+            return root.copy(subcircuits = library, localModels = models).also { it.validateStructure() }
         } catch (e: EOFException) {
             throw IllegalArgumentException("Truncated project", e)
         }
@@ -144,22 +169,22 @@ object CircuitProjectCodec {
         return CircuitModel(nodes, wires, components, ground, ad200 = layout)
     }
 
-    private fun DataOutputStream.text(value: String) {
-        require(value.length <= MAX_TEXT_BYTES)
+    private fun DataOutputStream.text(value: String, maxBytes: Int = MAX_TEXT_BYTES) {
+        require(value.length <= maxBytes)
         val bytes = try {
             value.encodeToByteArray(throwOnInvalidSequence = true)
         } catch (e: CharacterCodingException) {
             throw IllegalArgumentException("Invalid project text", e)
         }
-        require(bytes.size <= MAX_TEXT_BYTES)
+        require(bytes.size <= maxBytes)
         writeInt(bytes.size)
         write(bytes)
     }
 
     private fun DataInputStream.count(max: Int) = readInt().also { require(it in 0..max) { "Invalid field size" } }
 
-    private fun DataInputStream.text(): String {
-        val bytes = ByteArray(count(MAX_TEXT_BYTES))
+    private fun DataInputStream.text(maxBytes: Int = MAX_TEXT_BYTES): String {
+        val bytes = ByteArray(count(maxBytes))
         readFully(bytes)
         return try {
             bytes.decodeToString(throwOnInvalidSequence = true)

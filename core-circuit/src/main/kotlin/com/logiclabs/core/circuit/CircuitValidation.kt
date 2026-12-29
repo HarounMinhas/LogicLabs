@@ -20,6 +20,8 @@ data class SubcircuitDefinition(
     }
 }
 
+const val MAX_LOCAL_MODELS = 128
+const val MAX_LOCAL_MODEL_CONTENT = 1024 * 1024
 private val referenceSyntax = Regex("[A-Za-z][A-Za-z0-9_]{0,30}")
 private fun String.validId() = length in 1..128 && isNotBlank()
 
@@ -66,6 +68,14 @@ private fun CircuitModel.validateScope(library: Map<String, SubcircuitDefinition
         require(board.wires.size == connections.size && board.wires.distinctBy { it.id }.size == board.wires.size)
         require(board.nominalIntegers.size <= 4096 && board.nominalIntegers.values.all { it > 0 })
     }
+    require(localModels.size <= MAX_LOCAL_MODELS) { "Too many local models" }
+    val localModelKeys = localModels.map { it.id to it.version }
+    require(localModelKeys.distinct().size == localModels.size) { "Duplicate local model" }
+    for (model in localModels) {
+        require(model.id.validId() && model.version > 0 && model.source.isNotBlank() && model.source.length <= 4096 &&
+            model.content.length <= MAX_LOCAL_MODEL_CONTENT) { "Invalid local model metadata" }
+    }
+    val localModelSet = localModelKeys.toSet()
     require(components.size <= if (ad200 == null) SpiceNetlistCompiler.MAX_COMPONENTS else 4351) { "Component limit" }
     require(if (ad200 == null) nodes.size <= SpiceNetlistCompiler.MAX_NODES && connections.size <= 8192
         else nodes.size <= 2048 && connections.size <= 65535) { "Node or connection limit" }
@@ -100,7 +110,10 @@ private fun CircuitModel.validateScope(library: Map<String, SubcircuitDefinition
             definition.ports.map { it.pin.id }
         } else {
             val def = requireNotNull(ComponentCatalog.find(part.typeId)) { "Unsupported component: ${part.typeId}" }
-            require(part.model == null || part.model == def.modelId?.let { ModelReference(it, def.modelVersion) }) {
+            val builtInModel = def.modelId?.let { ModelReference(it, def.modelVersion) }
+            val localModel = part.model?.takeIf { it.origin != ModelOrigin.BUILT_IN }
+            require(part.model == null || part.model == builtInModel ||
+                (localModel != null && localModel.id to localModel.version in localModelSet)) {
                 "External or mismatched model not supported"
             }
             require(part.parameters.size <= def.parameters.size) { "Too many parameters" }

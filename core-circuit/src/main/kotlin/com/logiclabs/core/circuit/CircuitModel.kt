@@ -70,6 +70,9 @@ data class ComponentDefinition(
 enum class ModelOrigin { BUILT_IN, PROJECT, IMPORTED }
 data class ModelReference(val id: String, val version: Int = 1, val origin: ModelOrigin = ModelOrigin.BUILT_IN)
 
+/** Untrusted project-local model text; only explicit restricted parsing may compile it. */
+data class CircuitLocalModel(val id: String, val version: Int, val source: String, val content: String)
+
 data class ComponentInstance(
     val id: String,
     val typeId: String,
@@ -93,7 +96,8 @@ data class CircuitModel(
     val components: List<ComponentInstance>,
     val ground: String?,
     val subcircuits: List<SubcircuitDefinition> = emptyList(),
-    val ad200: Ad200Layout? = null
+    val ad200: Ad200Layout? = null,
+    val localModels: List<CircuitLocalModel> = emptyList()
 )
 
 object EngineeringUnits {

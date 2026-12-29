@@ -70,6 +70,7 @@ import com.logiclabs.app.ui.component.BenchDialog
 import com.logiclabs.app.ui.component.BenchDialogAction
 import com.logiclabs.app.ui.component.BenchDialogActionDivider
 import com.logiclabs.app.ui.component.BenchDialogTone
+import com.logiclabs.app.ui.component.ProjectDetailsDialog
 import com.logiclabs.app.ui.hud.CommandBar
 import com.logiclabs.app.ui.hud.ContextRibbon
 import com.logiclabs.app.ui.hud.ToolAction
@@ -162,6 +163,7 @@ fun LogicLabsMainScreen(
     var currentProjectId by remember { mutableStateOf<String?>(null) }
     var currentProjectTitle by remember { mutableStateOf<String?>(null) }
     var currentProjectMetadata by remember { mutableStateOf<SerializedProject?>(null) }
+    var projectDetailsOpen by remember { mutableStateOf(false) }
     var saveAsOpen by remember { mutableStateOf(false) }
     var shareDialogOpen by remember { mutableStateOf(false) }
     var confirmLeaveBench by remember { mutableStateOf(false) }
@@ -614,6 +616,10 @@ fun LogicLabsMainScreen(
     // Settings that the bench itself consumes: the armed wire colour and the afterglow
     // gate. Applied as the settings change, so a toggle in Settings lands here live.
     val settings by container.settings.settings.collectAsState(initial = Settings())
+    val activeModelBindings = remember(currentProjectMetadata, bench.topologyVersion) {
+        val ids = circuit.placedChips.map { it.placedIc.id }.toSet() + circuit.passives.map { it.id }.toSet()
+        currentProjectMetadata?.modelBindings?.filterKeys { it in ids } ?: emptyMap()
+    }
     LaunchedEffect(settings.defaultWireColor) {
         runCatching { WireColor.valueOf(settings.defaultWireColor) }
             .getOrNull()
@@ -633,7 +639,7 @@ fun LogicLabsMainScreen(
         container.projects.saveDraftAsync(
             ProjectPersistence.serialize(
                 circuit,
-                currentProjectTitle ?: defaultProjectTitle(activeLab),
+                currentProjectTitle ?: currentProjectMetadata?.title ?: defaultProjectTitle(activeLab),
                 activeLab?.id,
                 currentProjectMetadata
             ).copy(id = currentProjectId ?: "")
@@ -676,6 +682,7 @@ fun LogicLabsMainScreen(
                     when (action) {
                         ToolAction.CHIPS -> bench.overlay = Overlay.CHIP_CATALOG
                         ToolAction.SCOPE -> bench.overlay = Overlay.SCOPE
+                        ToolAction.DETAILS -> projectDetailsOpen = true
                         ToolAction.LABS -> bench.overlay = Overlay.LAB_CATALOG
                         ToolAction.ROAM -> {
                             bench.boardMode = BoardMode.ROAM
@@ -785,6 +792,8 @@ fun LogicLabsMainScreen(
                         simulationEngine = container.spiceEngine,
                         educationalEngine = container.educationalEngine,
                         digitalEngine = container.digitalEngine,
+                        localModels = currentProjectMetadata?.localModels ?: emptyList(),
+                        modelBindings = activeModelBindings,
                         modifier = Modifier.fillMaxSize(),
                         activeWireColor = bench.activeWireColor,
                         defaultWireManhattan = settings.defaultRoutingManhattan,
@@ -959,9 +968,40 @@ fun LogicLabsMainScreen(
 
     var pendingExitAfterSave by remember { mutableStateOf(false) }
 
+    if (projectDetailsOpen) {
+        val base = ProjectPersistence.serialize(
+            circuit,
+            currentProjectTitle ?: currentProjectMetadata?.title ?: defaultProjectTitle(activeLab),
+            activeLab?.id,
+            metadata = currentProjectMetadata
+        ).copy(id = currentProjectId ?: "")
+        ProjectDetailsDialog(
+            initial = base,
+            componentIds = circuit.placedChips.map { it.placedIc.id } +
+                circuit.passives.map { it.id },
+            onConfirm = { updated ->
+                currentProjectMetadata = updated
+                if (currentProjectId != null || updated.title != base.title) {
+                    currentProjectTitle = updated.title
+                }
+                projectDetailsOpen = false
+                if (settings.autosaveEnabled) {
+                    container.projects.saveDraftAsync(
+                        updated.copy(
+                            title = currentProjectTitle ?: updated.title,
+                            activeLabId = activeLab?.id,
+                            id = currentProjectId ?: ""
+                        )
+                    )
+                }
+            },
+            onDismiss = { projectDetailsOpen = false }
+        )
+    }
+
     if (saveAsOpen) {
         SaveProjectDialog(
-            defaultTitle = currentProjectTitle ?: defaultProjectTitle(activeLab),
+            defaultTitle = currentProjectTitle ?: currentProjectMetadata?.title ?: defaultProjectTitle(activeLab),
             onConfirm = { title ->
                 saveAsOpen = false
                 performSave(title)

@@ -58,6 +58,16 @@ data class SerializedComponent(
 )
 
 @Serializable
+data class ProjectSchematicPosition(val x: Double, val y: Double, val rotationDegrees: Int = 0) {
+    init { require(x.isFinite() && y.isFinite()) { "Invalid schematic position" } }
+    fun toCircuitPosition() = com.logiclabs.core.circuit.CircuitPosition(x, y, rotationDegrees)
+    companion object {
+        fun from(position: com.logiclabs.core.circuit.CircuitPosition) =
+            ProjectSchematicPosition(position.x, position.y, position.rotationDegrees)
+    }
+}
+
+@Serializable
 data class SerializedProject(
     /** Blank on a project that has never been saved; minted by the repository. */
     val id: String = "",
@@ -76,7 +86,9 @@ data class SerializedProject(
     val description: String = "",
     val settings: ProjectSettings = ProjectSettings(),
     val localModels: List<ProjectLocalModel> = emptyList(),
-    val modelBindings: Map<String, ProjectModelKey> = emptyMap()
+    val modelBindings: Map<String, ProjectModelKey> = emptyMap(),
+    /** Optional shared-model schematic positions keyed by component ID. */
+    val schematicPositions: Map<String, ProjectSchematicPosition> = emptyMap()
 )
 
 /**
@@ -134,7 +146,8 @@ object ProjectPersistence {
                 description = metadata.description,
                 settings = metadata.settings,
                 localModels = metadata.localModels,
-                modelBindings = metadata.modelBindings.filterKeys { it in componentIds }
+                modelBindings = metadata.modelBindings.filterKeys { it in componentIds },
+                schematicPositions = metadata.schematicPositions.filterKeys { it in componentIds }
             )
         }
     }
@@ -161,9 +174,12 @@ object ProjectPersistence {
             w.endSocket in 0 until AD200Topology.TOTAL_NETLIST_NODES
         ) { "Invalid wire socket" }
         for (p in project.components) CircuitShareBytecode.validateComponent(p)
+        val componentIds = project.chips.map { it.id }.toSet() + project.components.map { it.id }.toSet()
         SharedProjectCodec.validateProjectMetadata(project.title, project.description, project.localModels,
-            project.settings, project.modelBindings,
-            project.chips.map { it.id }.toSet() + project.components.map { it.id }.toSet())
+            project.settings, project.modelBindings, componentIds)
+        require(project.schematicPositions.size <= 4351 && project.schematicPositions.keys.all { it in componentIds }) {
+            "Schematic position refers to an unknown component"
+        }
     }
 
     fun deserialize(project: SerializedProject, circuit: BreadboardCircuit, initializeSimulation: Boolean = true) {

@@ -28,18 +28,36 @@ object SpiceNetlistCompiler {
     /** Explicit per-component bindings; every declaration is parsed before it can reach SPICE. */
     fun compileWithLocalModels(circuit: CircuitModel, analysis: AnalysisRequest, bindings: Map<String, String>): SpiceNetlist {
         require(bindings.size <= MAX_COMPONENTS) { "Too many model bindings" }
-        val parsed = bindings.mapValues { RestrictedSpiceModel.parse(it.value) }
-        require(circuit.components.map { it.id }.toSet().containsAll(parsed.keys)) { "Unknown model binding component" }
-        val builtinNames = ComponentCatalog.models.keys.map { it.uppercase(Locale.ROOT) }.toSet()
-        require(parsed.values.none { it.name in builtinNames }) { "Local model collides with built-in model" }
-        require(parsed.values.groupBy { it.name }.values.all { entries -> entries.distinct().size == 1 }) {
-            "Conflicting local model name"
-        }
+        val explicit = bindings.mapValues { RestrictedSpiceModel.parse(it.value) }
+        require(circuit.components.map { it.id }.toSet().containsAll(explicit.keys)) { "Unknown model binding component" }
         require(circuit.ad200 == null) { "AD-200 projects require an explicit simulation projection" }
         require(circuit.subcircuits.isEmpty()) {
             "Subcircuit compilation is not supported"
         }
         circuit.validateStructure()
+        val localLibrary = circuit.localModels.associateBy { it.id to it.version }
+        val parsedLibrary = localLibrary.mapValues { RestrictedSpiceModel.parse(it.value.content) }
+        val parsed = linkedMapOf<String, RestrictedModel>()
+        for (instance in circuit.components) {
+            val explicitModel = explicit[instance.id]
+            val reference = instance.model?.takeIf { it.origin != ModelOrigin.BUILT_IN }
+            if (reference != null) {
+                val parsedLocal = requireNotNull(parsedLibrary[reference.id to reference.version]) {
+                    "Unknown local model: ${reference.id}"
+                }
+                if (explicitModel != null) require(explicitModel == parsedLocal) { "Conflicting local model binding" }
+                parsed[instance.id] = parsedLocal
+            } else if (explicitModel != null) parsed[instance.id] = explicitModel
+        }
+        val allDeclarations = parsed.values + parsedLibrary.values
+        val builtinNames = ComponentCatalog.models.keys.map { it.uppercase(Locale.ROOT) }.toSet()
+        require(allDeclarations.groupBy { it.name }.values.all { entries -> entries.distinct().size == 1 }) {
+            "Conflicting local model name"
+        }
+        fun emittedName(model: RestrictedModel) = "LL_LOCAL_${model.name}"
+        require(allDeclarations.none { it.name in builtinNames || emittedName(it) in builtinNames }) {
+            "Local model collides with built-in model"
+        }
         require(circuit.components.isNotEmpty()) { "Empty circuit" }
         val nodes = circuit.nodes.map { it.id }
         require(circuit.ground != null) { "Explicit reference ground required" }
@@ -92,7 +110,7 @@ object SpiceNetlistCompiler {
                 require(local.type == expectedType) { "Local model type does not match component" }
                 localModels[local.name] = local
             }
-            val model = local?.name ?: def.modelId
+            val model = local?.let { emittedName(it) } ?: def.modelId
             if (local == null && model != null) models.add(model)
             if (def.spiceKind in setOf(SpiceKind.VOLTAGE, SpiceKind.SINE, SpiceKind.PULSE, SpiceKind.VCVS)) {
                 val resistance = instance.parameters["seriesResistance"] ?: 0.0
@@ -143,7 +161,7 @@ object SpiceNetlistCompiler {
         if (localModels.isNotEmpty()) diagnostics.add("Local models are user-supplied and not independently calibrated")
         localModels.values.forEach { local ->
             val parameters = local.parameters.entries.joinToString(" ") { (key, value) -> "$key=${number(value)}" }
-            out.add(".model ${local.name} ${local.type}($parameters)")
+            out.add(".model ${emittedName(local)} ${local.type}($parameters)")
         }
         for (n in names.values.sorted()) if (n != "0") vectors.add("v($n)")
         require(vectors.isNotEmpty()) { "No result vectors" }

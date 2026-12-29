@@ -4,6 +4,12 @@ import com.logiclabs.core.circuit.AnalysisRequest
 import com.logiclabs.core.circuit.SweepScale
 import com.logiclabs.core.circuit.CircuitModel
 import com.logiclabs.core.circuit.ElectricalNode
+import com.logiclabs.core.bridge.circuit.Ad200CircuitAdapter
+import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import com.logiclabs.core.circuit.ComponentInstance
+import com.logiclabs.core.circuit.ModelOrigin
+import com.logiclabs.core.circuit.ModelReference
+import com.logiclabs.core.circuit.SpiceNetlistCompiler
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -72,7 +78,7 @@ class SharedProjectCodecTest {
 
     @Test fun invalidSettingsAreRejected() {
         val scope = ProjectScopeSettings(10.0, 5.0, ProjectScopeChannels.CH1, 0, null, 1.0)
-        for (settings in listOf(ProjectSettings(AnalysisRequest.DigitalSteps(0)),
+        for (settings in listOf(ProjectSettings(AnalysisRequest.DigitalSteps(0)), ProjectSettings(AnalysisRequest.DigitalSteps(1001)),
             ProjectSettings(AnalysisRequest.Transient(Double.NaN, 1.0)),
             ProjectSettings(AnalysisRequest.AcSweep(SweepScale.LINEAR, 1, 10.0, 1.0)),
             ProjectSettings(AnalysisRequest.DcSweep("V1", 0.0, 1.0, -1.0)),
@@ -110,6 +116,45 @@ class SharedProjectCodecTest {
             LegacyProjectMigration.fromEnvelope(decoded.copy(title = "changed"))
         }
     }
+    @Test fun ad200ProjectionAppliesBoundLocalModelsForSpice() {
+        val board = BreadboardCircuit()
+        board.addDiode(0, 5, 0.7, 20.0, "d")
+        val projected = Ad200CircuitAdapter.project(board, 0).circuit
+        val model = ProjectLocalModel("local", 2, "User entry", ".model DM D(IS=1e-14)")
+        val bindings = mapOf("d" to ProjectModelKey("local", 2))
+        val bound = ProjectModelProjection.projectAd200(board, 0, listOf(model), bindings).circuit
+        assertEquals(ModelReference("local", 2, ModelOrigin.PROJECT),
+            bound.components.single { it.id == "d" }.model)
+        val text = SpiceNetlistCompiler.compile(bound, AnalysisRequest.OperatingPoint).text()
+        assertTrue(text.contains(".model LL_LOCAL_DM D(IS=1.0E-14)"))
+        assertTrue(text.contains(" LL_LOCAL_DM\n"))
+        assertFalse(text.contains(".model LL_D"))
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectModelProjection.apply(projected, listOf(model.copy(content = ".include file")),
+                mapOf("d" to ProjectModelKey("local", 2)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectModelProjection.apply(projected, listOf(model), mapOf("missing" to ProjectModelKey("local", 2)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectModelProjection.projectAd200(board, 0, listOf(model), mapOf("missing" to ProjectModelKey("local", 2)))
+        }
+        assertEquals(1, ProjectModelProjection.validate(listOf(model), bindings).size)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectModelProjection.validate(listOf(model, model.copy(id = "other")), emptyMap())
+        }
+        ProjectModelProjection.apply(projected, listOf(model),
+            mapOf("d" to ProjectModelKey("local", 2)))
+        val twoDiodes = projected.copy(components = projected.components +
+            projected.components.single { it.id == "d" }.copy(id = "d2"))
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectModelProjection.apply(twoDiodes, listOf(
+                model,
+                model.copy(id = "other", content = ".model DM D(IS=2e-14)")
+            ), mapOf("d" to ProjectModelKey("local", 2), "d2" to ProjectModelKey("other", 2)))
+        }
+    }
+
     @Test fun modelBindingsRoundTripAndCompileFromStoredText() {
         val circuit = CircuitModel(listOf(ElectricalNode("g"), ElectricalNode("n")), emptyList(), listOf(
             com.logiclabs.core.circuit.ComponentInstance("d", "diode", "D1", mapOf("a" to "n", "b" to "g")),
@@ -123,7 +168,11 @@ class SharedProjectCodecTest {
         val decoded = SharedProjectCodec.decode(bytes)
         assertEquals(original, decoded)
         assertArrayEquals(bytes, SharedProjectCodec.encode(decoded))
-        assertTrue(SharedProjectCodec.compileWithLocalModels(decoded, AnalysisRequest.OperatingPoint).text().contains(".model DM D(IS=1.0E-14)"))
+        assertTrue(SharedProjectCodec.compileWithLocalModels(decoded, AnalysisRequest.OperatingPoint).text().contains(".model LL_LOCAL_DM D(IS=1.0E-14)"))
+        val engineCircuit = SharedProjectCodec.engineCircuit(decoded)
+        assertEquals(ModelReference("local", 2, ModelOrigin.PROJECT),
+            engineCircuit.components.single { it.id == "d" }.model)
+        assertEquals(1, engineCircuit.localModels.size)
         for (length in bytes.indices) assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.decode(bytes.copyOf(length)) }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(original.copy(modelBindings = mapOf("d" to ProjectModelKey("missing", 2)))) }
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.encode(original.copy(modelBindings = mapOf("missing" to ProjectModelKey("local", 2)))) }

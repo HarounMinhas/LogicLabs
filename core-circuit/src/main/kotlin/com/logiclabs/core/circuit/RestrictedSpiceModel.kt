@@ -8,6 +8,7 @@ data class RestrictedModel(val name: String, val type: String, val parameters: M
 /** Deliberately narrow subset of .MODEL; subcircuits, expressions and includes are unsupported. */
 object RestrictedSpiceModel {
     private const val MAX_LENGTH = 4096
+    private val builtInNames = ComponentCatalog.models.keys.map { it.uppercase(Locale.ROOT) }.toSet()
     private val syntax = Regex("""(?i)\.model\s+([a-z][a-z0-9_]{0,30})\s+(d|npn|pnp|nmos|pmos|njf)\s*\(([^()]*)\)""")
     private val token = Regex("""(?i)([a-z][a-z0-9_]*)\s*=\s*([^\s,]+)""")
     private val allowed = mapOf(
@@ -21,6 +22,7 @@ object RestrictedSpiceModel {
         require(text.length <= MAX_LENGTH && text.all { it.code in 32..126 }) { "Invalid model text" }
         val match = requireNotNull(syntax.matchEntire(text.trim())) { "Unsupported model declaration" }
         val name = match.groupValues[1].uppercase(Locale.ROOT)
+        require(name !in builtInNames) { "Local model collides with built-in model" }
         val type = match.groupValues[2].uppercase(Locale.ROOT)
         val body = match.groupValues[3].trim()
         require(body.isNotEmpty()) { "Model parameters required" }

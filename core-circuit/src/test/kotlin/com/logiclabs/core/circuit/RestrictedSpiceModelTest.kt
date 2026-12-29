@@ -23,5 +23,10 @@ class RestrictedSpiceModelTest {
         assertThrows(IllegalArgumentException::class.java) {
             RestrictedSpiceModel.parseUnique(listOf(".model x D(IS=1)", ".model X D(IS=2)"))
         }
+        for (name in listOf("LL_D", "ll_d", "Ll_NpN")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                RestrictedSpiceModel.parse(".model $name D(IS=1)")
+            }
+        }
     }
 }

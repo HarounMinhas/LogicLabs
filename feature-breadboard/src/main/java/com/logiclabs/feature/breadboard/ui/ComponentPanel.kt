@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.circuit.SimulationEngine
+import com.logiclabs.core.data.persistence.ProjectLocalModel
+import com.logiclabs.core.data.persistence.ProjectModelKey
 import com.logiclabs.core.bridge.model.PassiveComponent
 import java.util.Locale
 
@@ -47,18 +49,20 @@ private fun fmt(value: Double?, unit: String) =
 @Composable
 internal fun ComponentPanel(circuit: BreadboardCircuit, onChanged: () -> Unit, onDismiss: () -> Unit,
                             onPick: (ComponentChoice) -> Unit, circuitVersion: Int, renderVersion: Int, simulationEngine: SimulationEngine?,
-                            educationalEngine: SimulationEngine?, digitalEngine: SimulationEngine?) {
+                            educationalEngine: SimulationEngine?, digitalEngine: SimulationEngine?,
+                            localModels: List<ProjectLocalModel> = emptyList(),
+                            modelBindings: Map<String, ProjectModelKey> = emptyMap()) {
     val analysisKey = remember(circuit, circuitVersion, renderVersion) {
         BoardAnalysisKey.capture(circuit, circuitVersion)
     }
     var showSpice by remember { mutableStateOf(false) }
     var snapshotEngine by remember { mutableStateOf<SimulationEngine?>(null) }
     snapshotEngine?.let { engine ->
-        SnapshotAnalysisDialog(circuit, engine, analysisKey) { snapshotEngine = null }
+        SnapshotAnalysisDialog(circuit, engine, analysisKey, localModels, modelBindings) { snapshotEngine = null }
         return
     }
     if (showSpice && simulationEngine != null) {
-        SpiceAnalysisDialog(circuit, simulationEngine, analysisKey) { showSpice = false }
+        SpiceAnalysisDialog(circuit, simulationEngine, analysisKey, localModels, modelBindings) { showSpice = false }
         return
     }
     var kind by remember { mutableStateOf("Resistor") }

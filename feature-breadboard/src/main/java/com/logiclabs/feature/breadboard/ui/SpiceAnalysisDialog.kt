@@ -13,10 +13,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.logiclabs.core.bridge.circuit.Ad200CircuitAdapter
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.bridge.topology.AD200Topology
 import com.logiclabs.core.circuit.*
+import com.logiclabs.core.data.persistence.ProjectLocalModel
+import com.logiclabs.core.data.persistence.ProjectModelKey
+import com.logiclabs.core.data.persistence.ProjectModelProjection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -84,7 +86,8 @@ internal fun analysisProgress(status: SimulationStatus, elapsedSeconds: Long) = 
 }
 
 @Composable
-internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, analysisKey: BoardAnalysisKey, onDismiss: () -> Unit) {
+internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, analysisKey: BoardAnalysisKey,
+    localModels: List<ProjectLocalModel> = emptyList(), modelBindings: Map<String, ProjectModelKey> = emptyMap(), onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
     val controller = remember(scope, engine) { SimulationController(scope, listOf(engine)) }
@@ -217,7 +220,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
                 OutlinedButton(enabled = engineState.available && !running && !exporting, onClick = {
                     importLauncher.launch(arrayOf("*/*"))
                 }) { Text("Import and analyze local netlist") }
-                Text("Restricted SPICE: R/C/L, DC/AC V/I, E/G, one analysis. No external models or includes.",
+                Text("Restricted SPICE: R/C/L, DC/AC V/I, E/G, one analysis. Project-bound local models are validated; no includes or arbitrary files.",
                     style = MaterialTheme.typography.bodySmall)
                 Text("Analog-only AD-200 circuits. Select an explicit reference socket; digital chips and unsupported console signals are rejected.")
                 OutlinedTextField(ground, { ground = it; clearResults() }, label = { Text("Ground socket") }, singleLine = true, enabled = !running)
@@ -338,7 +341,9 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
                 resultVersion = analysisKey
                 try {
                     require(board.passives.size <= SpiceNetlistCompiler.MAX_COMPONENTS && board.wires.size <= 8192) { "Circuit exceeds analysis limits" }
-                    val projection = Ad200CircuitAdapter.project(board, ground.toInt())
+                    val projection = ProjectModelProjection.projectAd200(
+                        board, ground.toInt(), localModels, modelBindings
+                    )
                     var circuit = projection.circuit
                     val requestedMode = mode
                     fun source(): ComponentInstance = requireNotNull(circuit.components.firstOrNull {

@@ -45,11 +45,42 @@ class CircuitProjectCodecTest {
         }
         for (length in bytes.indices) rejects(bytes.copyOf(length))
         rejects(bytes + 0)
-        rejects(bytes.clone().apply { this[7] = 2 }) // future version
+        rejects(bytes.clone().apply { this[7] = 5 }) // future version
         rejects(bytes.clone().apply { this[8] = 127 }) // excessive node count
         rejects(bytes.clone().apply { this[16] = -1 }) // malformed first node ID
         rejects("""{"version":2}""".toByteArray())
         assertEquals(listOf(part), board.passives)
+    }
+
+    @Test fun localModelsRoundTripInVersionedPayloadAndBoundReferencesValidate() {
+        val model = CircuitLocalModel("custom", 2, "User entry", ".model CUSTOM D(IS=1e-14)")
+        val diode = ComponentInstance("d", "diode", "D1", mapOf("a" to "s", "b" to "g"),
+            model = ModelReference("custom", 2, ModelOrigin.PROJECT))
+        val circuit = root.copy(components = listOf(diode), localModels = listOf(model))
+        val encoded = CircuitProjectCodec.encode(circuit)
+        assertEquals(3, encoded[7].toInt())
+        val restored = CircuitProjectCodec.decode(encoded)
+        assertEquals(circuit, restored)
+        assertArrayEquals(encoded, CircuitProjectCodec.encode(restored))
+        assertEquals(".model LL_LOCAL_CUSTOM D(IS=1.0E-14)",
+            SpiceNetlistCompiler.compile(restored, AnalysisRequest.OperatingPoint).lines.single { it.startsWith(".model") })
+        for (length in encoded.indices) assertThrows(IllegalArgumentException::class.java) {
+            CircuitProjectCodec.decode(encoded.copyOf(length))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CircuitProjectCodec.encode(circuit.copy(components = listOf(diode.copy(
+                model = ModelReference("missing", 2, ModelOrigin.PROJECT)))))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CircuitProjectCodec.encode(circuit.copy(localModels = listOf(model, model.copy(source = "Other"))))
+        }
+        val board = BreadboardCircuit()
+        board.addDiode(0, 5, 0.7, 20.0, "d")
+        val boardModel = LegacyProjectMigration.migrate(ProjectPersistence.serialize(board))
+        val boundBoard = boardModel.copy(localModels = listOf(model))
+        val boardBytes = CircuitProjectCodec.encode(boundBoard)
+        assertEquals(4, boardBytes[7].toInt())
+        assertEquals(boundBoard, CircuitProjectCodec.decode(boardBytes))
     }
 
     @Test fun invalidModelsAndOversizedFieldsCannotBeSaved() {

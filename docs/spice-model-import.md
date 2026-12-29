@@ -25,24 +25,37 @@ limits remain cooperative; Android device and hostile-provider validation are
 still required. The picker can access documents from Android providers selected
 by the user; no storage or network permission is added.
 
-NOT IMPLEMENTED: manufacturer-model library, import wizard/pin mapping,
-subcircuits, vendor dialect conversion, .INCLUDE/.LIB resolution and project
-persistence. Future include resolution must be confined to authorized local
-files, reject path escapes and recursion, and preserve licenses/provenance.
+NOT IMPLEMENTED: manufacturer-model library, file-based import wizard/pin
+mapping, subcircuits, vendor dialect conversion and .INCLUDE/.LIB resolution.
+Project-local restricted `.MODEL` records and bindings are documented below;
+netlist/model import does not use the general breadboard layout. Future include
+resolution must be confined to authorized local files, reject path escapes and
+recursion, and preserve licenses/provenance.
 
-## Restricted local model validation increment
+## Restricted local model validation and engine projection
 
 `RestrictedSpiceModel` validates a single-line `.MODEL` subset: D, NPN, PNP,
-level-1 NMOS/PMOS and NJF, with explicitly allowlisted numeric parameters and
-case-insensitive duplicate-name checks. Expressions, includes, subcircuits and
-other dialects are rejected. `SharedProjectCodec.validateLocalModels` opts in to
-this validation; decoding older stored text remains lossless. The returned data
-is not yet used by the compiler or native engine. Built-in name collisions,
-comprehensive parameter coverage and electrical verification remain open.
+level-1 NMOS/PMOS and NJF, with explicitly allowlisted numeric parameters,
+case-insensitive duplicate-name checks and rejection of built-in catalog names
+(`LL_*`). Expressions, includes, subcircuits and vendor dialects are rejected.
+`SharedProjectCodec.validateLocalModels` opts in to this validation; decoding
+older stored text remains lossless. Unsupported stored text is never passed to
+a solver implicitly: only explicit restricted validation admits it.
 
-Explicit `SpiceNetlistCompiler.compileWithLocalModels` bindings associate a
-component ID with one restricted declaration. The compiler reparses every
-declaration, rejects model/component type mismatches and case-insensitive
-built-in or conflicting local names, then regenerates numeric model lines from
-validated fields. This API is not yet connected to simulation engines or the
-editor; native execution and electrical accuracy have not been verified.
+`SpiceNetlistCompiler` resolves `CircuitLocalModel` references and explicit
+bindings, reparses every used declaration, rejects model/component type
+mismatches and conflicting local names, and emits canonical `LL_LOCAL_<NAME>`
+declarations only for models used by the circuit. The `LL_` prefix keeps the
+isolated worker's `.model LL_` defense-in-depth allowlist intact. Compiler
+diagnostics label local models as user-supplied and uncalibrated.
+
+`ProjectModelProjection` resolves stored `ProjectModelKey` bindings (and
+validates provenance metadata) into an engine-ready `CircuitModel`, including
+the explicit AD-200 board/ground projection. `SharedProjectCodec.engineCircuit`,
+`compileWithLocalModels` and the SPICE analysis dialog use this path. The
+Project details dialog stores model text with provenance, edits component
+bindings and exposes explicit restricted validation; snapshots reject boards
+with bound models. Host tests pass through both direct JNI and isolated worker
+execution against the analytical series-resistor diode solution; Android
+editor compilation/runtime/device validation has NOT RUN (Android SDK
+unavailable).

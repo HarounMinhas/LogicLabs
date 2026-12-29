@@ -36,13 +36,15 @@ object SharedProjectCodec {
     fun validateLocalModels(project: SharedProject): List<RestrictedModel> =
         RestrictedSpiceModel.parseUnique(project.localModels.map { it.content })
 
-    /** Compile selected stored models after resolving each ID/version and revalidating its content. */
-    fun compileWithLocalModels(project: SharedProject, analysis: AnalysisRequest): SpiceNetlist {
+    /** Resolve stored bindings into a restricted engine-ready circuit without mutating the envelope. */
+    fun engineCircuit(project: SharedProject): CircuitModel {
         validateBindings(project)
-        val models = project.localModels.associateBy { ProjectModelKey(it.id, it.version) }
-        val bindings = project.modelBindings.mapValues { (_, key) -> models.getValue(key).content }
-        return SpiceNetlistCompiler.compileWithLocalModels(project.circuit, analysis, bindings)
+        return ProjectModelProjection.apply(project.circuit, project.localModels, project.modelBindings)
     }
+
+    /** Compile selected stored models after resolving each ID/version and revalidating its content. */
+    fun compileWithLocalModels(project: SharedProject, analysis: AnalysisRequest): SpiceNetlist =
+        SpiceNetlistCompiler.compile(engineCircuit(project), analysis)
 
     private fun validateBindings(project: SharedProject) {
         require(project.modelBindings.size <= 512) { "Too many model bindings" }

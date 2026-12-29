@@ -96,9 +96,12 @@ class LegacyProjectMigrationTest {
         assertEquals(project, roundTrip(model))
         assertEquals(47e-9, model.components[1].parameters.getValue("capacitance"), 1e-20)
         assertThrows(IllegalArgumentException::class.java) { SpiceNetlistCompiler.compile(model, AnalysisRequest.OperatingPoint) }
-        assertThrows(IllegalArgumentException::class.java) {
-            migration.exportLegacy(model.copy(components = model.components.map { it.copy(schematicPosition = CircuitPosition(2.0, 0.0)) }))
-        }
+        val positioned = model.copy(components = model.components.map {
+            it.copy(schematicPosition = CircuitPosition(2.0, 0.0))
+        })
+        val exported = migration.exportLegacy(positioned)
+        assertEquals(setOf(ProjectSchematicPosition(2.0, 0.0)), exported.schematicPositions.values.toSet())
+        assertEquals(positioned, migration.migrate(exported))
     }
 
     @Test fun rejectsUnknownAndTruncatedPayloads() {
@@ -108,7 +111,7 @@ class LegacyProjectMigrationTest {
             migration.importText("""{"version":4,"switches":[],"wires":[],"chips":[]}""")
         }
         val bytes = CircuitProjectCodec.encode(migration.importLlcb(fixture(3)))
-        bytes[7] = 3
+        bytes[7] = 5
         assertThrows(IllegalArgumentException::class.java) { CircuitProjectCodec.decode(bytes) }
     }
 }

@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.circuit.SimulationEngine
+import com.logiclabs.core.data.persistence.ProjectLocalModel
+import com.logiclabs.core.data.persistence.ProjectModelKey
 import com.logiclabs.core.bridge.model.WireColor
 import com.logiclabs.core.designsystem.theme.AccentCyan
 import com.logiclabs.core.designsystem.theme.WireSpecular
@@ -82,7 +84,9 @@ fun BreadboardCanvas(
     onCircuitChanged: (() -> Unit)? = null,
     simulationEngine: SimulationEngine? = null,
     educationalEngine: SimulationEngine? = null,
-    digitalEngine: SimulationEngine? = null
+    digitalEngine: SimulationEngine? = null,
+    localModels: List<ProjectLocalModel> = emptyList(),
+    modelBindings: Map<String, ProjectModelKey> = emptyMap()
 ) {
     var showComponents by remember { mutableStateOf(false) }
     var placement by remember { mutableStateOf<ComponentChoice?>(null) }
@@ -250,7 +254,8 @@ fun BreadboardCanvas(
                 secondSocket = null
                 placementError = ""
                 showComponents = false
-            }, circuitVersion, renderVersion, simulationEngine, educationalEngine, digitalEngine)
+            }, circuitVersion, renderVersion, simulationEngine, educationalEngine, digitalEngine,
+                localModels, modelBindings)
             if (placement != null) {
                 Box(Modifier.fillMaxSize().pointerInput(placement) {
                     detectTapGestures { point ->

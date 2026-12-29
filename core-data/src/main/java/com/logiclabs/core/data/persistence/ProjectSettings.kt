@@ -167,7 +167,7 @@ internal object ProjectSettingsCodec {
     internal fun validate(s: ProjectSettings) {
         when (val a = s.analysis) {
             null, AnalysisRequest.OperatingPoint -> Unit
-            is AnalysisRequest.DigitalSteps -> require(a.ticks > 0)
+            is AnalysisRequest.DigitalSteps -> require(a.ticks in 1..1000)
             is AnalysisRequest.Transient -> require(positive(a.step) && positive(a.stop) && positive(a.maxStep))
             is AnalysisRequest.AcSweep -> require(a.points > 0 && positive(a.startHz) && a.stopHz.isFinite() && a.stopHz >= a.startHz)
             is AnalysisRequest.DcSweep -> {

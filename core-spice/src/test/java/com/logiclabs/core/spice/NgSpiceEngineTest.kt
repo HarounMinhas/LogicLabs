@@ -155,6 +155,37 @@ class NgSpiceEngineTest {
         assertEquals(expected, voltage, .01)
     }
 
+    @Test fun boundLocalModelReachesNativeAndMatchesAnalyticalDiodeSolution() = runBlocking {
+        val board = CircuitModel(listOf("g", "in", "out").map(::ElectricalNode), emptyList(), listOf(
+            c("voltage", "v", "V1", "in", "g", "dc" to 5.0),
+            c("resistor", "r", "R1", "in", "out", "resistance" to 330.0),
+            ComponentInstance("d", "diode", "D1", mapOf("a" to "out", "b" to "g"),
+                model = ModelReference("custom", 2, ModelOrigin.PROJECT))
+        ), "g", localModels = listOf(
+            CircuitLocalModel("custom", 2, "Analytical test", ".model DM D(IS=1e-14 N=2 RS=10)")
+        ))
+        val request = AnalysisRequest.OperatingPoint
+        val res = result(board, request)
+        val voltage = res.signal(output(board, request)).real.single()
+        val current = res.vectors.single { it.name.startsWith("i(") }.real.single()
+        assertTrue(current < 0 && current > -0.02)
+        val forward = -current
+        assertEquals((5.0 - voltage) / 330.0, forward, 1e-8)
+        // Solve Vj = N*Vt*ln(1 + I/IS) with I = (5 - Vj)/(Rseries + Rs) at 300.15 K.
+        val vt = 1.380649e-23 * 300.15 / 1.602176634e-19
+        var low = 0.0; var high = 5.0
+        repeat(80) {
+            val vj = (low + high) / 2
+            val i = (5.0 - vj) / (330.0 + 10.0)
+            if (vj > 2 * vt * kotlin.math.ln1p(i / 1e-14)) high = vj else low = vj
+        }
+        val vj = (low + high) / 2
+        val expected = vj + (5.0 - vj) / (330.0 + 10.0) * 10.0
+        assertEquals(expected, voltage, 0.01)
+        assertEquals("Local models are user-supplied and not independently calibrated",
+            res.diagnostics.single { it.startsWith("Local models") })
+    }
+
     @Test fun seriesRlcResonanceHasUnityResistorGain() = runBlocking {
         val board = CircuitModel(listOf("g", "in", "mid", "out").map(::ElectricalNode), emptyList(), listOf(
             c("voltage", "v", "V1", "in", "g", "dc" to 0.0, "ac" to 1.0),

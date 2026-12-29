@@ -1130,3 +1130,34 @@ unchanged.
   JUnit XML. Android compilation, app runtime, native, device, full regression,
   APK, security/license and release gates NOT RUN (Android SDK unavailable).
   Backlog structural check PASS.
+
+
+## 2026-12-29 — M-05/H-03 host verification
+
+- Based on `ec7a897dbec96d4918e47aa635483e3209770d17`. M-05 persistence
+  increments cover LLCP v3/v4 local-model libraries, editor `schematicPositions`
+  and lossless legacy migration, visible Project details editing of
+  metadata/settings/local models/bindings, and explicit AD-200 `SpiceAnalysisDialog`
+  projection; snapshots reject bound models. H-03 restricted `.MODEL` declarations
+  compile to canonical `LL_LOCAL_*` names compatible with worker allowlists;
+  built-in/conflicting names, wrong types and unsupported/unsafe text are rejected.
+  M-05 and H-03 are marked DONE for their host-validated acceptance criteria;
+  Android UI compilation/runtime remains unverified and is recorded as NOT RUN.
+- PASS offline JDK 17 `bash scripts/test-jvm.sh :core-circuit:test :jvm-data:test`:
+  47 core-circuit and 43 jvm-data JUnit tests (90 total), zero failures/errors/skips
+  in JUnit XML, including local-model codec, editor metadata/schematic layout,
+  restricted parser, compiler binding and AD-200 projection tests.
+- PASS pinned ngspice 47 host build (`JOBS=4 bash core-spice/scripts/build-ngspice.sh
+  host`, cached archive checksum verified; host JNI and worker-0..6 built) and host
+  JVM run of `NgSpiceEngineTest`, `IsolatedSpiceEngineTest` and
+  `NativeStatusClassificationTest` using `LOGICLABS_HOST_JNI=core-spice/.native-build/host-jni`
+  through a standalone cached JVM harness: 31 tests (19 + 8 + 4), zero
+  failures/errors/skips. New direct-JNI and isolated-worker diode tests use
+  `.model DM D(IS=1e-14 N=2 RS=10)` with a 330 Ω/5 V circuit and match the
+  analytical solution within 0.01 V.
+- Backlog structural check PASS (150 tasks; 41 DONE). Android app/core-data/
+  feature-breadboard compilation, UI/device runtime, lint, APK, root full
+  regression, security/license and release gates NOT RUN (Android SDK unavailable
+  in this environment); no Android runtime PASS is claimed. Next: compile and
+  validate the Android Project details/SPICE dialogs when the SDK is restored,
+  then continue H-04 subcircuits.

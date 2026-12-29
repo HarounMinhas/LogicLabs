@@ -60,6 +60,7 @@ object LegacyProjectMigration {
             }
             ComponentInstance(chip.id, "ad200.chip", "U${index + 1}", mapping.mapValues { node(it.value) },
                 breadboardSockets = mapping, model = ModelReference(chip.partNumber),
+                schematicPosition = project.schematicPositions[chip.id]?.toCircuitPosition(),
                 breadboardPosition = CircuitPosition(chip.startColumn.toDouble(), chip.trench.toDouble(),
                     if (chip.isRotated180) 180 else 0))
         }
@@ -84,7 +85,7 @@ object LegacyProjectMigration {
                 else -> error("Unvalidated component")
             }
             ComponentInstance(p.id, "ad200.${p.kind}", "P${index + 1}", mapping.mapValues { node(it.value) },
-                parameters, mapping)
+                parameters, mapping, schematicPosition = project.schematicPositions[p.id]?.toCircuitPosition())
         }
         val wires = project.wires.map { CircuitConnection(node(it.startSocket), node(it.endSocket)) }
         val layout = Ad200Layout(project.id, project.title, project.timestampMillis, project.activeLabId,
@@ -120,9 +121,12 @@ object LegacyProjectMigration {
             val style = board.wires[i]
             SerializedWire(style.id, socket(wire.first), socket(wire.second), style.color, style.manhattan)
         }
+        val schematic = model.components.mapNotNull { part ->
+            part.schematicPosition?.let { part.id to ProjectSchematicPosition.from(it) }
+        }.toMap()
         val project = SerializedProject(board.projectId, board.sourceVersion, board.title, board.timestampMillis,
             chips, wires, board.switches, board.masterPower, board.clockFrequencyHz, board.clockRunning,
-            board.activeLabId, parts)
+            board.activeLabId, parts, schematicPositions = schematic)
         require(migrate(project) == model) { "Legacy export would lose project data" }
         return project
     }

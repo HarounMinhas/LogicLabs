@@ -55,6 +55,30 @@ class IsolatedSpiceEngineTest {
         assertEquals(10 * (1 - kotlin.math.exp(-1.0)), response.output().real.last(), 0.015)
     }
 
+    @Test fun localModelBindingReachesWorkerAndMatchesAnalyticalDiodeSolution() = runBlocking {
+        val circuit = CircuitModel(listOf("g", "in", "out").map(::ElectricalNode), emptyList(), listOf(
+            part("V1", "voltage", "in", "g", "dc" to 5.0),
+            part("R1", "resistor", "in", "out", "resistance" to 330.0),
+            ComponentInstance("D1", "diode", "D1", mapOf("a" to "out", "b" to "g"),
+                model = ModelReference("custom", 2, ModelOrigin.PROJECT))
+        ), "g", localModels = listOf(
+            CircuitLocalModel("custom", 2, "Analytical test", ".model DM D(IS=1e-14 N=2 RS=10)")
+        ))
+        val res = run(AnalysisRequest.OperatingPoint, circuit)
+        val voltage = res.output().real.single()
+        val vt = 1.380649e-23 * 300.15 / 1.602176634e-19
+        var low = 0.0; var high = 5.0
+        repeat(80) {
+            val vj = (low + high) / 2
+            val i = (5.0 - vj) / (330.0 + 10.0)
+            if (vj > 2 * vt * kotlin.math.ln1p(i / 1e-14)) high = vj else low = vj
+        }
+        val vj = (low + high) / 2
+        val expected = vj + (5.0 - vj) / (330.0 + 10.0) * 10.0
+        assertEquals(expected, voltage, 0.01)
+        assertTrue(res.diagnostics.any { it.startsWith("Local models") })
+    }
+
     @Test fun stalledWorkerTimesOutAndReleasesSession() = runBlocking {
         val start = System.nanoTime()
         repeat(3) {

@@ -12,12 +12,15 @@ import com.logiclabs.core.bridge.model.SimulationMode
 import com.logiclabs.core.bridge.topology.AD200Topology
 import com.logiclabs.core.circuit.*
 import com.logiclabs.core.data.persistence.LegacyProjectMigration
+import com.logiclabs.core.data.persistence.ProjectLocalModel
+import com.logiclabs.core.data.persistence.ProjectModelKey
 import com.logiclabs.core.data.persistence.ProjectPersistence
 import kotlinx.coroutines.*
 
 /** Runs an explicitly selected engine against a fresh snapshot, never the live bench. */
 @Composable
-internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, analysisKey: BoardAnalysisKey, onDismiss: () -> Unit) {
+internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, analysisKey: BoardAnalysisKey,
+    localModels: List<ProjectLocalModel> = emptyList(), modelBindings: Map<String, ProjectModelKey> = emptyMap(), onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val controller = remember(scope, engine) { SimulationController(scope, listOf(engine)) }
     val debouncer = remember(scope) { SnapshotDebouncer(scope) }
@@ -80,6 +83,10 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
                     require(dt.isFinite() && dt > 0 && (dt * n).isFinite()) { "Step must be finite and positive" }
                     AnalysisRequest.Transient(dt, dt * n, dt, true)
                 }
+                val componentIds = board.placedChips.map { it.placedIc.id }.toSet() + board.passives.map { it.id }.toSet()
+                if (modelBindings.keys.any { it in componentIds }) throw UnsupportedSnapshotException(
+                    "Bound local models require SPICE analysis"
+                )
                 val clockSockets = setOf(AD200Topology.TERM_CLK, AD200Topology.TERM_CLK_INV)
                 val clockConnected = board.wires.any { it.startSocket in clockSockets || it.endSocket in clockSockets }
                 validateSnapshotInputs(board.pulserAPressed, board.pulserBPressed,

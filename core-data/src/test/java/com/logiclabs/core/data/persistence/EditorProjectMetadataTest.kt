@@ -46,7 +46,7 @@ class EditorProjectMetadataTest {
     @Test fun legacyJsonStaysCompactAndDecodesDefaults() {
         val legacy = SerializedProject(chips = emptyList(), wires = emptyList(), switches = emptyList())
         val text = json.encodeToString(SerializedProject.serializer(), legacy)
-        for (field in listOf("description", "settings", "localModels", "modelBindings")) {
+        for (field in listOf("description", "settings", "localModels", "modelBindings", "schematicPositions")) {
             assertFalse(text.contains("\"$field\""))
         }
         val decoded = json.decodeFromString(
@@ -98,6 +98,35 @@ class EditorProjectMetadataTest {
         val badScope = """{"version":2,"chips":[],"wires":[],"switches":[],"settings":{"scope":{"timePerDivisionMs":10.0,"voltsPerDivision":5.0,"channels":"DUAL","probe1Socket":2048,"acquisitionIntervalMs":1.0}}}"""
         assertThrows(IllegalArgumentException::class.java) {
             json.decodeFromString(SerializedProject.serializer(), badScope)
+        }
+    }
+
+    @Test fun schematicPositionsRoundTripAndArePrunedWithRemovedComponents() {
+        val position = ProjectSchematicPosition(2.5, -3.0, 90)
+        val board = project().let { it.copy(
+            schematicPositions = mapOf("d" to position),
+            settings = ProjectSettings(AnalysisRequest.OperatingPoint)
+        ) }
+        ProjectPersistence.validate(board)
+        val text = json.encodeToString(SerializedProject.serializer(), board)
+        val decoded = json.decodeFromString(SerializedProject.serializer(), text)
+        assertEquals(board, decoded)
+        val envelope = LegacyProjectMigration.toEnvelope(decoded)
+        assertEquals(position, envelope.circuit.components.single().schematicPosition?.let(ProjectSchematicPosition::from))
+        val roundTrip = LegacyProjectMigration.fromEnvelope(SharedProjectCodec.decode(SharedProjectCodec.encode(envelope)))
+        assertEquals(board, roundTrip)
+        val circuit = BreadboardCircuit()
+        val pruned = ProjectPersistence.serialize(circuit, "Updated", "lab", board)
+        assertTrue(pruned.schematicPositions.isEmpty())
+        circuit.addDiode(0, 1, 0.7, 2.0, "d")
+        assertEquals(mapOf("d" to position),
+            ProjectPersistence.serialize(circuit, "Updated", "lab", board).schematicPositions)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectPersistence.validate(board.copy(schematicPositions = mapOf("missing" to position)))
+        }
+        val invalid = """{"version":2,"chips":[],"wires":[],"switches":[],"schematicPositions":{"d":{"x":1.0,"y":2.0}}}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectPersistence.validate(json.decodeFromString(SerializedProject.serializer(), invalid))
         }
     }
 
