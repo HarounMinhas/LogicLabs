@@ -227,4 +227,31 @@ class SimulationControllerTest {
         assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint))
         assertEquals(SimulationStatus.Idle, controller.status.value)
     }
+    @Test fun routingFailureIsTypedAndAllowsRetry() = runBlocking {
+        var failCapabilities = true
+        var failAvailability = true
+        val engine = object : SimulationEngine {
+            override val capabilities: SimulationCapabilities get() {
+                if (failCapabilities) throw IllegalStateException("Capabilities unavailable")
+                return SimulationCapabilities(setOf(AnalysisKind.OPERATING_POINT))
+            }
+            override val isAvailable: Boolean get() {
+                if (failAvailability) throw UnsatisfiedLinkError("Native availability failed")
+                return true
+            }
+            override suspend fun analyze(circuit: CircuitModel, request: AnalysisRequest) = SimulationResult.Success(emptyList())
+        }
+        val controller = SimulationController(this, listOf(engine))
+        fun failure() = (controller.status.value as SimulationStatus.Finished).result as SimulationResult.Failure
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint, engine))
+        assertEquals(FailureKind.ENGINE_ERROR, failure().kind)
+        failCapabilities = false
+        assertFalse(controller.start(circuit, AnalysisRequest.OperatingPoint, engine))
+        assertEquals(FailureKind.ENGINE_ERROR, failure().kind)
+        failAvailability = false
+        assertTrue(controller.start(circuit, AnalysisRequest.OperatingPoint, engine))
+        assertTrue((withTimeout(5000) { controller.status.first { it is SimulationStatus.Finished } } as SimulationStatus.Finished).result is SimulationResult.Success)
+        controller.close()
+    }
+
 }

@@ -81,19 +81,32 @@ class SimulationController(private val scope: CoroutineScope, private val engine
             ))
             return false
         }
-        val candidates = if (selectedEngine != null) listOf(selectedEngine) else engines
-        val supported = candidates.filter { request.kind in it.capabilities.analyses }
-        if (selectedEngine == null && supported.size > 1) {
+        val engine = try {
+            val candidates = if (selectedEngine != null) listOf(selectedEngine) else engines
+            val supported = candidates.filter { request.kind in it.capabilities.analyses }
+            if (selectedEngine == null && supported.size > 1) {
+                mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(
+                    FailureKind.NOT_SUPPORTED, "Select an engine for ${request.kind}"
+                ))
+                return false
+            }
+            supported.firstOrNull { it.isAvailable } ?: run {
+                mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(
+                    if (supported.isEmpty()) FailureKind.NOT_SUPPORTED else FailureKind.NOT_AVAILABLE,
+                    "No available engine for ${request.kind}"
+                ))
+                return false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: LinkageError) {
             mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(
-                FailureKind.NOT_SUPPORTED, "Select an engine for ${request.kind}"
+                FailureKind.ENGINE_ERROR, e.message ?: "Engine linkage failure"
             ))
             return false
-        }
-        val engine = supported.firstOrNull { it.isAvailable }
-        if (engine == null) {
+        } catch (e: Exception) {
             mutableStatus.value = SimulationStatus.Finished(SimulationResult.Failure(
-                if (supported.isEmpty()) FailureKind.NOT_SUPPORTED else FailureKind.NOT_AVAILABLE,
-                "No available engine for ${request.kind}"
+                FailureKind.ENGINE_ERROR, e.message ?: "Engine error"
             ))
             return false
         }

@@ -869,3 +869,17 @@ unchanged.
   status tests also passed. Device/UI runtime, native execution, full regression,
   APK, security, license and release gates NOT RUN. Next: instrument and owner
   integration and targeted debounce, retaining race and cleanup guarantees.
+
+
+## 2026-12-29 — C-04 routing diagnostics increment
+
+- Integrated concurrent remote `c185aafe709bcc1a12583371c1507f3ba2cc99fe`
+  without changing its persistence work. Controller capability and availability
+  getter failures now produce ENGINE_ERROR, preserve cancellation propagation and
+  allow later retry. C-04 remains PARTIAL; broader UI/engine coverage is open.
+- PASS offline root Gradle `:core-circuit:test --tests
+  '*SimulationControllerTest'`: 13 tests, zero failures/skips. The isolated
+  `jvm-build` offline attempt could not resolve uncached Gson 2.8.9; root cached
+  configuration passed. No device, native, full regression, APK, security,
+  license or release validation. Next: C-05 instrument integration and targeted
+  debounce, followed by remaining C-03/C-04.
