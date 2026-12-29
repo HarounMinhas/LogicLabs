@@ -15,7 +15,7 @@ import kotlinx.coroutines.*
 
 /** Runs an explicitly selected engine against a fresh snapshot, never the live bench. */
 @Composable
-internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, onDismiss: () -> Unit) {
+internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, analysisKey: BoardAnalysisKey, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val controller = remember(scope, engine) { SimulationController(scope, listOf(engine)) }
     DisposableEffect(controller) {
@@ -33,6 +33,17 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
     var showResult by remember { mutableStateOf(false) }
     val running = preparing || status == SimulationStatus.Running
     var selected by remember { mutableStateOf<String?>(null) }
+    var resultVersion by remember { mutableStateOf<BoardAnalysisKey?>(null) }
+    var runJob by remember { mutableStateOf<Job?>(null) }
+    val currentVersion by rememberUpdatedState(analysisKey)
+    LaunchedEffect(analysisKey) {
+        if (invalidateObsoleteBoardAnalysis(resultVersion, analysisKey, controller) { runJob?.cancel() }) {
+            showResult = false
+            error = null
+            selected = null
+            resultVersion = null
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (digital) "Digital snapshot" else "Educational transient snapshot") },
@@ -43,8 +54,8 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
                 OutlinedTextField(count, { count = it; controller.requestInvalidation(); showResult = false; error = null }, label = { Text(if (digital) "Evaluations (1–1000)" else "Steps (1–1000)") }, enabled = !running)
                 if (!digital) OutlinedTextField(step, { step = it; controller.requestInvalidation(); showResult = false; error = null }, label = { Text("Step (seconds)") }, enabled = !running)
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (showResult) when (val current = status) {
+                if (resultVersion == analysisKey) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (showResult && resultVersion == analysisKey) when (val current = status) {
                     is SimulationStatus.Finished -> when (val result = current.result) {
                         is SimulationResult.Failure -> Text(result.displayMessage(), color = MaterialTheme.colorScheme.error)
                         is SimulationResult.Success -> {
@@ -72,7 +83,9 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
             TextButton(enabled = !running && engine.isAvailable, onClick = {
                 error = null
                 selected = null
-                scope.launch {
+                resultVersion = analysisKey
+                val requestedVersion = analysisKey
+                runJob = scope.launch {
                     preparing = true
                     try {
                         controller.invalidate()
@@ -86,6 +99,7 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
                         }
                         val snapshot = ProjectPersistence.serialize(board)
                         val model = withContext(Dispatchers.Default) { LegacyProjectMigration.migrate(snapshot) }
+                        if (currentVersion != requestedVersion) return@launch
                         if (!controller.start(model, request, engine) && controller.status.value !is SimulationStatus.Finished)
                             error = "Unable to start analysis"
                     } catch (e: CancellationException) { throw e }

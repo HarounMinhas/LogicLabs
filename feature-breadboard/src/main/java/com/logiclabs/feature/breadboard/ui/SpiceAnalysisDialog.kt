@@ -49,7 +49,7 @@ internal fun analysisProgress(status: SimulationStatus, elapsedSeconds: Long) = 
 }
 
 @Composable
-internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, onDismiss: () -> Unit) {
+internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEngine, analysisKey: BoardAnalysisKey, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
     val controller = remember(scope, engine) { SimulationController(scope, listOf(engine)) }
@@ -81,6 +81,8 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
     var exporting by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var showPhase by remember { mutableStateOf(false) }
+    // Null identifies a separately imported netlist, which is independent of board edits.
+    var resultVersion by remember { mutableStateOf<BoardAnalysisKey?>(null) }
     val modes = listOf(AnalysisKind.OPERATING_POINT, AnalysisKind.TRANSIENT, AnalysisKind.AC, AnalysisKind.DC_SWEEP)
         .filter { it in engine.capabilities.analyses }
     suspend fun analyze(circuit: CircuitModel, request: AnalysisRequest): SimulationResult {
@@ -111,6 +113,11 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
         nodeNames = emptyMap()
         exportMessage = null
     }
+    LaunchedEffect(analysisKey) {
+        if (invalidateObsoleteBoardAnalysis(resultVersion, analysisKey, controller) { runJob?.cancel() }) {
+            clearResults()
+        }
+    }
     fun acceptResult(result: SimulationResult, kind: AnalysisKind, messages: List<String> = emptyList()) {
         when (result) {
             is SimulationResult.Success -> {
@@ -124,7 +131,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
         }
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null && !running && vectors.isNotEmpty()) {
+        if (uri != null && !running && (resultVersion == null || resultVersion == analysisKey) && vectors.isNotEmpty()) {
             val snapshot = vectors
             exporting = true
             exportMessage = null
@@ -143,7 +150,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !running && !exporting && engine.isAvailable) {
-            error = null; diagnostics = emptyList(); vectors = emptyList(); running = true
+            error = null; diagnostics = emptyList(); vectors = emptyList(); resultVersion = null; running = true
             runJob = scope.launch {
                 try {
                     val imported = withContext(Dispatchers.IO) {
@@ -228,10 +235,11 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
                     Text(analysisProgress(status, elapsed))
                 }
                 if (running || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                exportMessage?.let { Text(it) }
-                diagnostics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                if (vectors.isNotEmpty()) {
+                val resultIsCurrent = resultVersion == null || resultVersion == analysisKey
+                if (resultIsCurrent) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (resultIsCurrent) exportMessage?.let { Text(it) }
+                if (resultIsCurrent) diagnostics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (resultIsCurrent && vectors.isNotEmpty()) {
                     val curve = vectors.firstOrNull { it.name == selected } ?: vectors.first()
                     val sockets = nodeNames.filterValues { "v($it)" == curve.name }.keys.take(8)
                     Text("Results — ${label(resultMode)}")
@@ -287,6 +295,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
         confirmButton = {
             TextButton(enabled = engine.isAvailable && mode in modes && !running && !exporting, onClick = {
                 error = null; diagnostics = emptyList(); vectors = emptyList()
+                resultVersion = analysisKey
                 try {
                     require(board.passives.size <= SpiceNetlistCompiler.MAX_COMPONENTS && board.wires.size <= 8192) { "Circuit exceeds analysis limits" }
                     val projection = Ad200CircuitAdapter.project(board, ground.toInt())

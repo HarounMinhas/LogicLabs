@@ -836,3 +836,23 @@ unchanged.
   '*NativeStatusClassificationTest' :core-spice:compileDebugKotlin`: 3 tests,
   zero failures/skips. Device, native execution, full regression, APK and release
   gates NOT RUN. Next: C-05 editor integration and targeted debounce.
+
+
+## 2026-12-29 — C-05 editor-driven snapshot invalidation
+
+- Based on `c6e34bea3e4fefc46fa4634837d99af6645795a7`. Snapshot and
+  board SPICE dialogs associate results with the editor project revision and
+  console inputs. On a changed key they hide stale results, cancel preparation
+  and analysis, and retain serialized controller cleanup. Clock output ticks do
+  not change the key; independent imported netlists are not cancelled by board
+  edits. C-05 remains PARTIAL: probe/instrument and any mutations not publishing
+  the editor/render revision need integration, as does targeted automatic rerun
+  debounce. These dialogs still run only on explicit request. C-03/C-04 remain
+  PARTIAL.
+- PASS offline JDK 17 Android Gradle `:feature-breadboard:testDebugUnitTest
+  --tests '*BoardAnalysisInvalidationTest' :feature-breadboard:compileDebugKotlin`:
+  3 tests, zero failures/skips. Prior focused `:core-circuit:test --tests
+  '*SimulationControllerTest'`: 12 tests, zero failures/skips; compile and UI
+  status tests also passed. Device/UI runtime, native execution, full regression,
+  APK, security, license and release gates NOT RUN. Next: instrument and owner
+  integration and targeted debounce, retaining race and cleanup guarantees.
