@@ -836,3 +836,17 @@ unchanged.
   '*NativeStatusClassificationTest' :core-spice:compileDebugKotlin`: 3 tests,
   zero failures/skips. Device, native execution, full regression, APK and release
   gates NOT RUN. Next: C-05 editor integration and targeted debounce.
+
+## 2026-12-29 — M-05 local model envelope increment
+
+- Based on `c6e34bea3e4fefc46fa4634837d99af6645795a7`. LLPR v2 stores bounded
+  local model text, ID/version and source metadata; v1 remains readable and is
+  emitted without models. Text is untrusted and not validated for simulation.
+  M-05 remains PARTIAL: editor/file adoption, analysis/instrument settings,
+  model validation/use and full acceptance remain open.
+- PASS JDK 17 targeted Gradle `-p jvm-build :jvm-data:test --tests
+  '*SharedProjectCodecTest'`: 4 tests, 0 failures/errors/skips; production and
+  test Kotlin compiled. Offline attempt lacked cached Gson metadata; online proxy
+  retry passed. Backlog structural check PASS (150 tasks). Full regression,
+  Android/native/APK/device/security/license/release validation NOT RUN.
+  Next: persist analysis/instrument settings and integrate project file flow.

@@ -77,5 +77,14 @@ circuit using a distinct `LLPR` header and version 1. It validates strict UTF-8,
 field lengths, the embedded circuit and trailing data before returning. Total size
 is limited to 16 MiB and each metadata field to 4096 UTF-8 bytes. Existing LLCP
 v1/v2 and legacy saves are unchanged. This in-memory codec is not yet wired to
-the editor or file flow; analysis and instrument settings and local model content
-remain unimplemented.
+the editor or file flow; analysis and instrument settings remain unimplemented; v2 adds local model content below.
+
+## Shared project envelope v2 (M-05 increment)
+
+When local models are present, LLPR v2 appends a count and ordered records to
+the v1 fields. Each record contains length-prefixed UTF-8 ID, positive version,
+source/provenance text and model content. IDs and source are limited to 4096
+bytes; content to 1 MiB; count to 128; total envelope to 16 MiB. Duplicate
+ID/version pairs are rejected. V1 remains readable and is written for projects
+without local models. Model text is untrusted data and is neither validated as
+SPICE nor executed by this codec; editor integration and settings remain open.
