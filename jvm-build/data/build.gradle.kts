@@ -7,7 +7,7 @@ sourceSets.main {
     kotlin.srcDir("../../core-data/src/main/java")
     kotlin.include("**/SharedProjectCodec.kt", "**/ProjectSettings.kt", "**/CircuitProjectCodec.kt", "**/ProjectPersistence.kt", "**/CircuitShareBytecode.kt", "**/LegacyProjectMigration.kt", "**/ProjectFileIO.kt", "**/Ad200SimulationMapping.kt", "**/EducationalSimulationEngine.kt", "**/DigitalSimulationEngine.kt")
 }
-sourceSets.test { kotlin.srcDir("../../core-data/src/test/java"); kotlin.include("**/SharedProjectCodecTest.kt", "**/CircuitProjectCodecTest.kt", "**/Ad200SimulationMappingTest.kt", "**/EducationalSimulationEngineTest.kt", "**/DigitalSimulationEngineTest.kt") }
+sourceSets.test { kotlin.srcDir("../../core-data/src/test/java"); kotlin.include("**/SharedProjectCodecTest.kt", "**/ProjectFileIOTest.kt", "**/CircuitProjectCodecTest.kt", "**/Ad200SimulationMappingTest.kt", "**/EducationalSimulationEngineTest.kt", "**/DigitalSimulationEngineTest.kt") }
 dependencies {
     implementation(project(":core-circuit"))
     implementation(project(":core-digital"))

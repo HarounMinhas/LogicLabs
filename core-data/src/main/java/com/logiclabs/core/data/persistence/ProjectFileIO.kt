@@ -13,7 +13,13 @@ import java.nio.file.StandardCopyOption
 object ProjectFileIO {
     const val MAX_BYTES = 16 * 1024 * 1024
 
-    fun read(input: InputStream, limit: Int = MAX_BYTES): String {
+    fun read(input: InputStream, limit: Int = MAX_BYTES): String = Charsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(readBytes(input, limit))).toString()
+
+    /** Read binary and text project documents with the same bounded streaming limit. */
+    fun readBytes(input: InputStream, limit: Int = MAX_BYTES): ByteArray {
         require(limit in 1..MAX_BYTES)
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
@@ -27,10 +33,7 @@ object ProjectFileIO {
             } else out.write(buffer, 0, n)
             require(out.size() <= limit) { "Project file exceeds size limit" }
         }
-        return Charsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(out.toByteArray())).toString()
+        return out.toByteArray()
     }
 
     fun read(file: File): String = file.inputStream().use { read(it) }
