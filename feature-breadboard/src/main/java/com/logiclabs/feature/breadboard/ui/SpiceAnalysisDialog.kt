@@ -42,6 +42,20 @@ internal fun SimulationResult.Failure.displayMessage(): String {
     return if (title == message) title else "$title — $message"
 }
 
+internal class AnalysisLimitException(message: String) : Exception(message)
+
+internal fun preparationFailure(error: Exception): SimulationResult.Failure {
+    if (error is CancellationException) throw error
+    return SimulationResult.Failure(
+        when (error) {
+            is AnalysisLimitException -> FailureKind.LIMIT
+            is IllegalArgumentException -> FailureKind.INVALID_INPUT
+            else -> FailureKind.ENGINE_ERROR
+        },
+        error.message ?: if (error is IllegalArgumentException) "Invalid input" else "Unable to prepare analysis"
+    )
+}
+
 internal fun analysisProgress(status: SimulationStatus, elapsedSeconds: Long) = when (status) {
     SimulationStatus.Idle -> "Preparing analysis"
     SimulationStatus.Running -> "Running analysis · $elapsedSeconds s elapsed"
@@ -333,7 +347,7 @@ internal fun SpiceAnalysisDialog(board: BreadboardCircuit, engine: SimulationEng
                         catch (e: Exception) { error = e.message ?: "Analysis failed" }
                         finally { running = false }
                     }
-                } catch (e: Exception) { error = e.message ?: "Invalid input" }
+                } catch (e: Exception) { error = preparationFailure(e).displayMessage() }
             }) { Text("Run") }
         },
         dismissButton = {

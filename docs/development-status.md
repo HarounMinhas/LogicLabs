@@ -1011,3 +1011,16 @@ unchanged.
   '*AnalysisLifecycleTest' :feature-breadboard:compileDebugKotlin`: 1 test, zero
   failures/skips. Device, native, full integration, APK and release gates NOT RUN.
   Next: broaden owner integration and C-05 invalidation coverage.
+
+
+## 2026-12-29 — C-04 preparation diagnostics
+
+- Based on `065da9968d46453803486bf106b29ff89d9d9932`. Board and snapshot
+  preparation report invalid input separately from unexpected engine errors;
+  snapshot counts exceeding 1000 report a resource limit. Cancellation still
+  propagates. C-04 remains PARTIAL; comprehensive engine/UI coverage is open.
+- PASS offline `:feature-breadboard:testDebugUnitTest --tests '*AnalysisStatusTest'
+  :feature-breadboard:compileDebugKotlin`: 3 tests, zero failures/skips. First
+  compile failed because the test changed during compilation; sequential retry
+  passed. Device, native, full integration, APK and release gates NOT RUN.
+  Next: C-05 remaining instrument/editor integration and C-03 lifecycle coverage.

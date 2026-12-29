@@ -24,4 +24,14 @@ class AnalysisStatusTest {
         assertEquals("Finishing analysis", analysisProgress(SimulationStatus.Finished(failure), 3))
         assertEquals("Analysis cancelled", failure.displayMessage())
     }
+    @Test fun preparationErrorsDistinguishInputFromEngineAndPreserveCancellation() {
+        assertEquals(FailureKind.INVALID_INPUT, preparationFailure(NumberFormatException("bad number")).kind)
+        assertEquals(FailureKind.ENGINE_ERROR, preparationFailure(IllegalStateException("unexpected")).kind)
+        assertEquals(FailureKind.LIMIT, preparationFailure(AnalysisLimitException("too many steps")).kind)
+        try {
+            preparationFailure(kotlinx.coroutines.CancellationException("cancelled"))
+            fail("cancellation must propagate")
+        } catch (_: kotlinx.coroutines.CancellationException) { }
+    }
+
 }

@@ -70,7 +70,8 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
                 currentCoroutineContext().ensureActive()
                 showResult = true
                 val n = count.toIntOrNull() ?: throw IllegalArgumentException("Enter a whole number of steps")
-                require(n in 1..1000) { "Steps must be in 1–1000" }
+                require(n >= 1) { "Steps must be positive" }
+                if (n > 1000) throw AnalysisLimitException("At most 1000 steps are supported")
                 val request = if (digital) AnalysisRequest.DigitalSteps(n) else {
                     val dt = step.toDoubleOrNull() ?: throw IllegalArgumentException("Enter a step in seconds")
                     require(dt.isFinite() && dt > 0 && (dt * n).isFinite()) { "Step must be finite and positive" }
@@ -82,7 +83,7 @@ internal fun SnapshotAnalysisDialog(board: BreadboardCircuit, engine: Simulation
                 if (!controller.start(model, request, engine) && controller.status.value !is SimulationStatus.Finished)
                     error = "Unable to start analysis"
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = e.message ?: "Unable to prepare snapshot" }
+            catch (e: Exception) { error = preparationFailure(e).displayMessage() }
             finally { if (generation == runGeneration) preparing = false }
         }
     }
