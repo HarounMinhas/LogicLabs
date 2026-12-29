@@ -86,6 +86,7 @@ import com.logiclabs.core.bridge.model.SimulationMode
 import com.logiclabs.core.bridge.model.JumperWire
 import com.logiclabs.core.bridge.model.WireColor
 import com.logiclabs.core.data.persistence.ProjectPersistence
+import com.logiclabs.core.data.persistence.SerializedProject
 import com.logiclabs.core.data.progress.Badge
 import com.logiclabs.core.data.session.SessionKind
 import com.logiclabs.core.data.settings.Settings
@@ -160,6 +161,7 @@ fun LogicLabsMainScreen(
     // saved) project file. Labs and the sandbox clear it; opening a project sets it.
     var currentProjectId by remember { mutableStateOf<String?>(null) }
     var currentProjectTitle by remember { mutableStateOf<String?>(null) }
+    var currentProjectMetadata by remember { mutableStateOf<SerializedProject?>(null) }
     var saveAsOpen by remember { mutableStateOf(false) }
     var shareDialogOpen by remember { mutableStateOf(false) }
     var confirmLeaveBench by remember { mutableStateOf(false) }
@@ -453,6 +455,7 @@ fun LogicLabsMainScreen(
         activeLab = lab
         currentProjectId = null
         currentProjectTitle = null
+        currentProjectMetadata = null
         bench.clearSelection()
         report = null
         candidateMatches = emptyList()
@@ -470,6 +473,7 @@ fun LogicLabsMainScreen(
         activeLab = null
         currentProjectId = null
         currentProjectTitle = null
+        currentProjectMetadata = null
         bench.clearSelection()
         report = null
         bench.lastVerificationPassed = null
@@ -495,6 +499,7 @@ fun LogicLabsMainScreen(
         }
         currentProjectId = project.id
         currentProjectTitle = project.title
+        currentProjectMetadata = project
         bench.clearSelection()
         report = null
         bench.lastVerificationPassed = null
@@ -511,11 +516,13 @@ fun LogicLabsMainScreen(
      */
     fun performSave(title: String) {
         scope.launch {
-            val base = ProjectPersistence.serialize(circuit, title, activeLab?.id)
+            val base = ProjectPersistence.serialize(circuit, title, activeLab?.id,
+                metadata = currentProjectMetadata)
             val withId = currentProjectId?.let { base.copy(id = it) } ?: base
             val stored = container.projects.save(withId)
             currentProjectId = stored.project.id
             currentProjectTitle = stored.project.title
+            currentProjectMetadata = stored.project
             container.session.recordProject(stored.project.id)
             if (stored.isNew) {
                 val earned = container.progress.incrementCircuitsBuilt()
@@ -560,6 +567,7 @@ fun LogicLabsMainScreen(
                         val draft = container.projects.loadDraft()
                         if (draft != null && (draft.chips.isNotEmpty() || draft.wires.isNotEmpty())) {
                             ProjectPersistence.deserialize(draft, circuit)
+                            currentProjectMetadata = draft
                             activeLab = draft.activeLabId?.let { id ->
                                 ExperimentCatalog.allLabs.find { it.id == id }
                             }
@@ -626,7 +634,8 @@ fun LogicLabsMainScreen(
             ProjectPersistence.serialize(
                 circuit,
                 currentProjectTitle ?: defaultProjectTitle(activeLab),
-                activeLab?.id
+                activeLab?.id,
+                currentProjectMetadata
             ).copy(id = currentProjectId ?: "")
         )
     }

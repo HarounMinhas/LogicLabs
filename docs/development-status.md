@@ -1110,3 +1110,23 @@ unchanged.
   --tests '*BoardAnalysisInvalidationTest' :feature-breadboard:compileDebugKotlin`:
   10 tests, zero failures/skips. Device, native, full integration, APK and release
   gates NOT RUN. Next: broader instrument integration and lifecycle acceptance.
+
+
+## 2026-12-29 — M-05 editor metadata adoption
+
+- Based on `3ca66bf0623b248fd8e1328b73dec45ed06d1076`. Legacy editor JSON
+  now stores and revalidates optional description, typed analysis/scope
+  settings, local model records and component bindings, omitting defaults so
+  old projects remain compact and readable. `LegacyProjectMigration` preserves
+  all envelope fields in both directions; editor save and draft paths retain
+  loaded metadata and prune only bindings to removed components. Unsupported
+  stored model text remains readable until explicit restricted validation. M-05
+  remains PARTIAL: visible editing UI, schematic layout adoption and AD-200
+  engine projection remain open.
+- PASS offline JDK 17 Gradle `-p jvm-build :jvm-data:test --tests
+  '*SharedProjectCodecTest' --tests '*EditorProjectMetadataTest' --tests
+  '*LegacyProjectMigrationTest' --tests '*ProjectPersistenceRoundTripTest'`:
+  9, 6, 4 and 3 tests respectively (22 total), zero failures/errors/skips in
+  JUnit XML. Android compilation, app runtime, native, device, full regression,
+  APK, security/license and release gates NOT RUN (Android SDK unavailable).
+  Backlog structural check PASS.

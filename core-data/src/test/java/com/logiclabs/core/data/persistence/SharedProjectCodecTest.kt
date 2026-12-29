@@ -93,16 +93,22 @@ class SharedProjectCodecTest {
         assertEquals(unsupported, SharedProjectCodec.decode(SharedProjectCodec.encode(unsupported)))
         assertThrows(IllegalArgumentException::class.java) { SharedProjectCodec.validateLocalModels(unsupported) }
     }
-    @Test fun legacyEnvelopeBridgeRejectsDataTheEditorWouldLose() {
+    @Test fun legacyEnvelopeBridgePreservesEditorMetadataAndRejectsMismatchedTitle() {
         val board = SerializedProject(id = "project", title = "Board", timestampMillis = 42,
-            chips = emptyList(), wires = emptyList(), switches = emptyList())
+            chips = emptyList(), wires = emptyList(), switches = emptyList(),
+            description = "notes",
+            settings = ProjectSettings(AnalysisRequest.OperatingPoint,
+                ProjectScopeSettings(10.0, 5.0, ProjectScopeChannels.DUAL, 7, null, 1.0)),
+            localModels = listOf(ProjectLocalModel("m", 1, "source", ".model D D(IS=1)")))
         val envelope = LegacyProjectMigration.toEnvelope(board)
+        assertEquals("notes", envelope.description)
+        assertEquals(board.settings, envelope.settings)
+        assertEquals(board.localModels, envelope.localModels)
         val decoded = SharedProjectCodec.decode(SharedProjectCodec.encode(envelope))
         assertEquals(board, LegacyProjectMigration.fromEnvelope(decoded))
-        val unsupported = listOf(envelope.copy(description = "notes"), envelope.copy(title = "changed"),
-            envelope.copy(localModels = listOf(ProjectLocalModel("m", 1, "source", ".model D D(IS=1)"))),
-            envelope.copy(settings = ProjectSettings(AnalysisRequest.OperatingPoint)))
-        unsupported.forEach { assertThrows(IllegalArgumentException::class.java) { LegacyProjectMigration.fromEnvelope(it) } }
+        assertThrows(IllegalArgumentException::class.java) {
+            LegacyProjectMigration.fromEnvelope(decoded.copy(title = "changed"))
+        }
     }
     @Test fun modelBindingsRoundTripAndCompileFromStoredText() {
         val circuit = CircuitModel(listOf(ElectricalNode("g"), ElectricalNode("n")), emptyList(), listOf(

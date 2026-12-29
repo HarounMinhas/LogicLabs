@@ -7,18 +7,21 @@ import kotlinx.serialization.json.Json
 
 /** Pure conversions. Never replay a partial import on the active editor. */
 object LegacyProjectMigration {
-    /** Wrap an existing board without changing the legacy saved representation. */
+    /** Wrap an editor project including its metadata, settings and stored local models. */
     fun toEnvelope(project: SerializedProject): SharedProject =
-        SharedProject(migrate(project), project.title, "")
+        SharedProject(migrate(project), project.title, project.description,
+            project.localModels, project.settings, project.modelBindings)
 
-    /** The legacy editor must never silently discard envelope-only fields. */
+    /** Preserve every envelope field in the editable project; never discard metadata. */
     fun fromEnvelope(project: SharedProject): SerializedProject {
-        require(project.description.isEmpty() && project.localModels.isEmpty() && project.settings == ProjectSettings() && project.modelBindings.isEmpty()) {
-            "Project contains data unsupported by the legacy editor"
-        }
         val board = exportLegacy(project.circuit)
         require(project.title == board.title) { "Project title differs from the legacy layout" }
-        return board
+        return board.copy(
+            description = project.description,
+            settings = project.settings,
+            localModels = project.localModels,
+            modelBindings = project.modelBindings
+        ).also(ProjectPersistence::validate)
     }
 
     fun importText(text: String): CircuitModel {

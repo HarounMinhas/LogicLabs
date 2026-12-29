@@ -6,6 +6,7 @@ import com.logiclabs.core.circuit.SpiceNetlistCompiler
 import com.logiclabs.core.circuit.CircuitModel
 import com.logiclabs.core.circuit.RestrictedModel
 import com.logiclabs.core.circuit.RestrictedSpiceModel
+import kotlinx.serialization.Serializable
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -13,11 +14,13 @@ import java.io.EOFException
 import java.nio.charset.CharacterCodingException
 
 /** Local model text is stored as data, not implicitly trusted or executed. */
+@Serializable
 data class ProjectLocalModel(val id: String, val version: Int, val source: String, val content: String)
 
+@Serializable
 data class ProjectModelKey(val id: String, val version: Int)
 
-/** Optional project metadata around an LLCP circuit; it does not change legacy editor saves. */
+/** Optional project metadata around an LLCP circuit and the editable project envelope. */
 data class SharedProject(val circuit: CircuitModel, val title: String, val description: String,
     val localModels: List<ProjectLocalModel> = emptyList(), val settings: ProjectSettings = ProjectSettings(),
     val modelBindings: Map<String, ProjectModelKey> = emptyMap())
@@ -51,13 +54,40 @@ object SharedProjectCodec {
         }
     }
 
+    /** Validate metadata without requiring a full circuit migration; model text stays untrusted data. */
+    internal fun validateProjectMetadata(
+        title: String,
+        description: String,
+        localModels: List<ProjectLocalModel>,
+        settings: ProjectSettings,
+        modelBindings: Map<String, ProjectModelKey>,
+        componentIds: Set<String>
+    ) {
+        encodeText(title)
+        encodeText(description)
+        require(localModels.size <= MAX_MODELS) { "Too many local models" }
+        val keys = localModels.map { ProjectModelKey(it.id, it.version) }
+        require(keys.distinct().size == keys.size) { "Duplicate local model" }
+        for (model in localModels) {
+            require(model.id.isNotBlank() && model.version > 0 && model.source.isNotBlank()) { "Invalid local model metadata" }
+            encodeText(model.id)
+            encodeText(model.source)
+            encodeText(model.content, MAX_MODEL_CONTENT)
+        }
+        ProjectSettingsCodec.validate(settings)
+        require(modelBindings.size <= 512) { "Too many model bindings" }
+        val modelKeys = keys.toSet()
+        require(modelBindings.all { (component, key) -> component in componentIds && key in modelKeys }) {
+            "Model binding refers to an unknown component or model"
+        }
+    }
+
     fun encode(project: SharedProject): ByteArray {
-        validateBindings(project)
+        validateProjectMetadata(project.title, project.description, project.localModels, project.settings,
+            project.modelBindings, project.circuit.components.map { it.id }.toSet())
         val circuit = CircuitProjectCodec.encode(project.circuit)
         val title = encodeText(project.title)
         val description = encodeText(project.description)
-        require(project.localModels.size <= MAX_MODELS) { "Too many local models" }
-        require(project.localModels.distinctBy { it.id to it.version }.size == project.localModels.size) { "Duplicate local model" }
         val hasSettings = project.settings != ProjectSettings() || project.modelBindings.isNotEmpty()
         val settingsBytes = if (hasSettings) ByteArrayOutputStream().also { bytes ->
             DataOutputStream(bytes).use { ProjectSettingsCodec.write(it, project.settings) }
@@ -65,7 +95,6 @@ object SharedProjectCodec {
         val version = if (project.modelBindings.isNotEmpty()) 4 else if (hasSettings) 3 else if (project.localModels.isEmpty()) 1 else 2
         var total = (if (version == 1) 20L else 24L) + circuit.size + title.size + description.size + settingsBytes.size
         val models = project.localModels.map { model ->
-            require(model.id.isNotBlank() && model.version > 0 && model.source.isNotBlank()) { "Invalid local model metadata" }
             val id = encodeText(model.id)
             val source = encodeText(model.source)
             val content = encodeText(model.content, MAX_MODEL_CONTENT)

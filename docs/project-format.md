@@ -76,8 +76,8 @@ the default save format or add a new file picker.
 circuit using a distinct `LLPR` header and version 1. It validates strict UTF-8,
 field lengths, the embedded circuit and trailing data before returning. Total size
 is limited to 16 MiB and each metadata field to 4096 UTF-8 bytes. Existing LLCP
-v1/v2 and legacy saves are unchanged. This in-memory codec is not yet wired to
-the editor or file flow; v2 adds local model content and v3 adds analysis and scope settings below.
+v1/v2 and legacy saves are unchanged. The codec is wired to the project file
+flow; v2 adds local model content and v3 adds analysis and scope settings below.
 
 ## Shared project envelope v2 (M-05 increment)
 
@@ -87,7 +87,7 @@ source/provenance text and model content. IDs and source are limited to 4096
 bytes; content to 1 MiB; count to 128; total envelope to 16 MiB. Duplicate
 ID/version pairs are rejected. V1 remains readable and is written for projects
 without local models. Model text is untrusted data and is neither validated as
-SPICE nor executed by this codec; editor integration and settings remain open.
+SPICE nor executed by this codec; restricted validation is explicit.
 
 ## Shared project envelope v3 (M-05 increment)
 
@@ -97,16 +97,18 @@ transient, AC and DC sweep. Scope stores time/div, volts/div, channel selection,
 two optional socket indices and acquisition interval; run state is not restored.
 The decoder rejects unknown tags, invalid flags, non-finite or invalid settings
 and out-of-range sockets. V1 and v2 remain readable and are emitted when no
-settings require v3. This is an in-memory codec; editor/file adoption, model
-validation and other instruments remain open.
+settings require v3. Editor project JSON stores these settings; visible settings
+editing, model validation and other instruments remain open.
 
 ## Legacy editor repository bridge
 
-`ProjectsRepository.exportEnvelope` wraps a saved legacy board in LLPR.
-`importEnvelope` validates and converts before saving a new board. It rejects
-description, local models, settings and a title inconsistent with the embedded
-legacy layout, rather than losing fields the legacy editor cannot represent.
-The home project list exposes LLPR export and imports LLPR alongside legacy JSON through the system document picker. The legacy editor still cannot preserve envelope-only data, so such imports are rejected.
+`ProjectsRepository.exportEnvelope` wraps a saved editor project in LLPR.
+`importEnvelope` validates and converts before saving a fresh project,
+preserving description, settings, local model records and bindings. A title
+inconsistent with the embedded legacy layout is still rejected. The home
+project list exposes LLPR export and imports LLPR alongside legacy JSON through
+the system document picker. The editor and autosave paths preserve loaded
+metadata; removing a bound component drops only that stale binding.
 
 ## Shared project envelope v4 (M-05 increment)
 
@@ -114,6 +116,20 @@ LLPR v4 appends a bounded, sorted list of component IDs paired with local model
 ID/version selections after the v3 settings. Decode rejects duplicate bindings
 and references to missing components or models. V1–v3 remain readable and are
 written when v4 bindings are absent. `compileWithLocalModels` resolves stored
-selections and reparses their content through the restricted compiler. The
-legacy editor rejects these selections; engine execution and UI adoption remain
-open.
+selections and reparses their content through the restricted compiler. Editor
+JSON preserves these selections; AD-200 engine projection and visible model UI
+remain open.
+
+## Editor project metadata (M-05 increment)
+
+Legacy editor JSON keeps versions 1–3 and its existing board layout. Optional
+`description`, `settings`, `localModels` and `modelBindings` fields extend the
+JSON when non-default and are omitted for ordinary legacy saves. Settings use a
+typed JSON form of the same analysis/scope data as LLPR v3 and are revalidated
+on decode. Local model metadata is bounded and validated structurally, while
+unsupported model text remains readable until explicit restricted validation.
+Bindings are validated against component IDs and local model ID/version pairs.
+`LegacyProjectMigration` maps these fields losslessly both directions, and
+`ProjectPersistence.serialize` preserves loaded metadata while dropping only
+bindings to components removed from the board. No field is silently discarded
+on import.

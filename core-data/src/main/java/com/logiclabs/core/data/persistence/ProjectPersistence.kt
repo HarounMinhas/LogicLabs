@@ -71,7 +71,12 @@ data class SerializedProject(
     val clockFrequencyHz: Double = 1.0,
     val clockRunning: Boolean = true,
     val activeLabId: String? = null,
-    val components: List<SerializedComponent> = emptyList()
+    val components: List<SerializedComponent> = emptyList(),
+    /** Optional shared-project metadata; legacy JSON omits these fields while they are default. */
+    val description: String = "",
+    val settings: ProjectSettings = ProjectSettings(),
+    val localModels: List<ProjectLocalModel> = emptyList(),
+    val modelBindings: Map<String, ProjectModelKey> = emptyMap()
 )
 
 /**
@@ -83,7 +88,8 @@ object ProjectPersistence {
     fun serialize(
         circuit: BreadboardCircuit,
         title: String = "Untitled Circuit",
-        activeLabId: String? = null
+        activeLabId: String? = null,
+        metadata: SerializedProject? = null
     ): SerializedProject = SerializedProject(
         title = title,
         version = if (circuit.passives.isEmpty()) 2 else 3,
@@ -121,7 +127,17 @@ object ProjectPersistence {
                 is PassiveComponent.Switch -> SerializedComponent(p.id, "switch", p.socketA, p.socketB, closed = p.closed)
             }
         }
-    )
+    ).let { saved ->
+        if (metadata == null) saved else {
+            val componentIds = saved.chips.map { it.id }.toSet() + saved.components.map { it.id }.toSet()
+            saved.copy(
+                description = metadata.description,
+                settings = metadata.settings,
+                localModels = metadata.localModels,
+                modelBindings = metadata.modelBindings.filterKeys { it in componentIds }
+            )
+        }
+    }
 
     /** Validate before clearing the active board; malformed imports must not destroy work. */
     fun validate(project: SerializedProject) {
@@ -145,6 +161,9 @@ object ProjectPersistence {
             w.endSocket in 0 until AD200Topology.TOTAL_NETLIST_NODES
         ) { "Invalid wire socket" }
         for (p in project.components) CircuitShareBytecode.validateComponent(p)
+        SharedProjectCodec.validateProjectMetadata(project.title, project.description, project.localModels,
+            project.settings, project.modelBindings,
+            project.chips.map { it.id }.toSet() + project.components.map { it.id }.toSet())
     }
 
     fun deserialize(project: SerializedProject, circuit: BreadboardCircuit, initializeSimulation: Boolean = true) {

@@ -3,12 +3,19 @@ package com.logiclabs.core.data.persistence
 import com.logiclabs.core.bridge.topology.AD200Topology
 import com.logiclabs.core.circuit.AnalysisRequest
 import com.logiclabs.core.circuit.SweepScale
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.nio.charset.CharacterCodingException
 
 /** Persisted front-panel controls; acquisition is not resumed implicitly on load. */
+@Serializable
 enum class ProjectScopeChannels { CH1, CH2, DUAL }
+@Serializable
 data class ProjectScopeSettings(
     val timePerDivisionMs: Double,
     val voltsPerDivision: Double,
@@ -18,7 +25,81 @@ data class ProjectScopeSettings(
     val acquisitionIntervalMs: Double
 )
 
+@Serializable(with = ProjectSettingsSerializer::class)
 data class ProjectSettings(val analysis: AnalysisRequest? = null, val scope: ProjectScopeSettings? = null)
+
+@Serializable
+internal data class ProjectSettingsJsonDto(
+    val analysis: AnalysisSettingsJsonDto? = null,
+    val scope: ProjectScopeSettings? = null
+)
+
+@Serializable
+internal data class AnalysisSettingsJsonDto(
+    val kind: String,
+    val ticks: Int? = null,
+    val step: Double? = null,
+    val stop: Double? = null,
+    val maxStep: Double? = null,
+    val useInitialConditions: Boolean? = null,
+    val scale: String? = null,
+    val points: Int? = null,
+    val startHz: Double? = null,
+    val stopHz: Double? = null,
+    val sourceId: String? = null,
+    val start: Double? = null
+)
+
+/** Typed editable-project JSON representation of analysis and scope settings. */
+object ProjectSettingsSerializer : KSerializer<ProjectSettings> {
+    private val dtoSerializer = ProjectSettingsJsonDto.serializer()
+    override val descriptor: SerialDescriptor = dtoSerializer.descriptor
+
+    override fun serialize(encoder: Encoder, value: ProjectSettings) {
+        ProjectSettingsCodec.validate(value)
+        encoder.encodeSerializableValue(dtoSerializer, ProjectSettingsJsonDto(value.analysis?.toJson(), value.scope))
+    }
+
+    override fun deserialize(decoder: Decoder): ProjectSettings {
+        val dto = decoder.decodeSerializableValue(dtoSerializer)
+        return ProjectSettings(dto.analysis?.toAnalysis(), dto.scope).also(ProjectSettingsCodec::validate)
+    }
+
+    private fun AnalysisRequest.toJson(): AnalysisSettingsJsonDto = when (this) {
+        AnalysisRequest.OperatingPoint -> AnalysisSettingsJsonDto("operatingPoint")
+        is AnalysisRequest.DigitalSteps -> AnalysisSettingsJsonDto("digitalSteps", ticks = ticks)
+        is AnalysisRequest.Transient -> AnalysisSettingsJsonDto("transient", step = step, stop = stop,
+            maxStep = maxStep, useInitialConditions = useInitialConditions)
+        is AnalysisRequest.AcSweep -> AnalysisSettingsJsonDto("acSweep", scale = scale.name,
+            points = points, startHz = startHz, stopHz = stopHz)
+        is AnalysisRequest.DcSweep -> AnalysisSettingsJsonDto("dcSweep", sourceId = sourceId,
+            start = start, stop = stop, step = step)
+    }
+
+    private fun AnalysisSettingsJsonDto.toAnalysis(): AnalysisRequest = when (kind) {
+        "operatingPoint" -> AnalysisRequest.OperatingPoint
+        "digitalSteps" -> AnalysisRequest.DigitalSteps(requireNotNull(ticks) { "Missing digital step count" })
+        "transient" -> AnalysisRequest.Transient(
+            requireNotNull(step) { "Missing transient step" },
+            requireNotNull(stop) { "Missing transient stop" },
+            maxStep ?: requireNotNull(step) { "Missing transient step" },
+            useInitialConditions ?: false
+        )
+        "acSweep" -> AnalysisRequest.AcSweep(
+            SweepScale.entries.firstOrNull { it.name == scale } ?: throw IllegalArgumentException("Invalid sweep scale"),
+            requireNotNull(points) { "Missing AC points" },
+            requireNotNull(startHz) { "Missing AC start" },
+            requireNotNull(stopHz) { "Missing AC stop" }
+        )
+        "dcSweep" -> AnalysisRequest.DcSweep(
+            requireNotNull(sourceId) { "Missing sweep source" },
+            requireNotNull(start) { "Missing sweep start" },
+            requireNotNull(stop) { "Missing sweep stop" },
+            requireNotNull(step) { "Missing sweep step" }
+        )
+        else -> throw IllegalArgumentException("Unknown analysis kind")
+    }
+}
 
 internal object ProjectSettingsCodec {
     private fun positive(value: Double) = value.isFinite() && value > 0.0
@@ -83,7 +164,7 @@ internal object ProjectSettingsCodec {
         return ProjectSettings(analysis, scope).also(::validate)
     }
 
-    private fun validate(s: ProjectSettings) {
+    internal fun validate(s: ProjectSettings) {
         when (val a = s.analysis) {
             null, AnalysisRequest.OperatingPoint -> Unit
             is AnalysisRequest.DigitalSteps -> require(a.ticks > 0)
