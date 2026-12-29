@@ -950,3 +950,15 @@ unchanged.
   a bounded completion wait replaced it and the retry passed. Native, device,
   full integration, APK and release gates NOT RUN. Next: broaden invalidation
   and debounce integration and test actual Android lifecycle.
+
+
+## 2026-12-29 — C-05 scope editor revision integration
+
+- Based on `3e8a58d5cad0eff0aad2436af1cc765bcad25595`. The scope clears
+  both buffers when opened and when the bench topology revision changes, without
+  clearing on ordinary live samples. C-05 remains PARTIAL: other instruments,
+  comprehensive race/lifecycle and device/UI verification remain open.
+- PASS offline `:feature-tools:testDebugUnitTest --tests '*ScopeAcquisitionTest'
+  :app:compileDebugKotlin`: 1 test, zero failures/skips. Native, device, full
+  integration, APK and release gates NOT RUN. Next: broader invalidation and
+  lifecycle integration, then remaining C-03/C-04.

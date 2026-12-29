@@ -20,5 +20,10 @@ class ScopeAcquisitionTest {
         assertTrue(updateScopeAcquisition(board, 3, 2, true))
         assertEquals(0L, board.scopeCh1.totalSamples)
         assertEquals(0L, board.scopeCh2.totalSamples)
+        board.scopeCh1.sample(2f)
+        board.scopeCh2.sample(3f)
+        assertTrue(updateScopeAcquisition(board, 3, 2, false, circuitChanged = true))
+        assertEquals(0L, board.scopeCh1.totalSamples)
+        assertEquals(0L, board.scopeCh2.totalSamples)
     }
 }

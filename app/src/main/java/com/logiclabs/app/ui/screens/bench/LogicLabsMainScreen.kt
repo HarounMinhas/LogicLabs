@@ -902,6 +902,7 @@ fun LogicLabsMainScreen(
 
         Overlay.SCOPE -> ScopeSheet(
             circuit = circuit,
+            circuitVersion = bench.topologyVersion,
             onDismiss = { bench.overlay = Overlay.NONE },
             onSample = { bench.syncFromCircuit() }
         )
