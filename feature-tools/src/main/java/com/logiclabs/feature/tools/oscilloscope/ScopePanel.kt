@@ -94,7 +94,7 @@ fun ScopePanel(
             if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 lastNanos = 0L
                 carryMs = 0f
-                continue
+                break
             }
             val elapsedMs = if (lastNanos == 0L) NOMINAL_FRAME_MS else (now - lastNanos) / 1_000_000f
             lastNanos = now
