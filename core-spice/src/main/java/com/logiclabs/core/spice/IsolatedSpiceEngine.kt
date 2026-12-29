@@ -97,7 +97,7 @@ class IsolatedSpiceEngine internal constructor(
                 23 -> return SimulationResult.Failure(FailureKind.CONVERGENCE, "Check connections, initial conditions and source values")
                 24 -> return SimulationResult.Failure(FailureKind.ENGINE_ERROR, "ngspice requested an early exit")
                 25 -> return limit("Insufficient worker memory (256 MiB address space). Reduce circuit size")
-                137 -> return limit("Worker killed by the system, possibly due to resource pressure")
+                137 -> return workerKilled()
                 142, 152 -> return timeout()
                 else -> return SimulationResult.Failure(FailureKind.ENGINE_ERROR, "Solver worker failed")
             }
@@ -148,3 +148,8 @@ class IsolatedSpiceEngine internal constructor(
         val session = Mutex()
     }
 }
+
+/** SIGKILL alone does not establish that a resource limit was reached. */
+internal fun workerKilled() = SimulationResult.Failure(
+    FailureKind.ENGINE_ERROR, "Solver worker was killed; resource pressure is one possible cause"
+)

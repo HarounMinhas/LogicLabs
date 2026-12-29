@@ -1060,3 +1060,15 @@ unchanged.
   '*ClockLifecycleTest' :feature-instruments:compileDebugKotlin`: 1 test, zero
   failures/skips. Android runtime, native, full integration, APK and release
   gates NOT RUN. Next: C-05 broader instruments and C-04 error coverage.
+
+
+## 2026-12-29 — C-04 killed worker diagnostics
+
+- Based on `473916b0b411e3e61f99fd91ac4951f76c63ed28`. A killed isolated
+  worker now reports an engine error and identifies resource pressure as only
+  one possible cause; explicit worker limits retain LIMIT classification. C-04
+  remains PARTIAL pending comprehensive engine/UI coverage and device validation.
+- PASS offline `:core-spice:testDebugUnitTest --tests
+  '*NativeStatusClassificationTest' :core-spice:compileDebugKotlin`: 4 tests,
+  zero failures/skips. Native worker execution, Android runtime, full integration,
+  APK and release gates NOT RUN. Next: C-05 broader instrument integration.

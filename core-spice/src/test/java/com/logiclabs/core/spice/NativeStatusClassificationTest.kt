@@ -23,6 +23,12 @@ class NativeStatusClassificationTest {
         assertEquals(FailureKind.ENGINE_ERROR, classifyNativeStatus(2, "").kind)
     }
 
+    @Test fun killedWorkerDoesNotClaimAResourceLimit() {
+        val failure = workerKilled()
+        assertEquals(FailureKind.ENGINE_ERROR, failure.kind)
+        org.junit.Assert.assertTrue(failure.message.contains("possible cause"))
+    }
+
     @Test fun distinguishesCancellationLimitsAndUnexpectedStates() {
         assertEquals(FailureKind.CANCELLED, classifyNativeStatus(4, "stopped").kind)
         assertEquals(FailureKind.LIMIT, classifyNativeStatus(3, "limit").kind)
