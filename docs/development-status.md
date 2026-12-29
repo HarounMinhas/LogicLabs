@@ -1138,8 +1138,8 @@ unchanged.
   non-integer step/stop counts (INVALID_INPUT) and oversized step counts (LIMIT).
   C-03/C-04/C-05 remain PARTIAL: broader engine/instrument integration and
   device/UI validation remain.
-- PASS `:jvm-data:test --tests '*DigitalSimulationEngineTest'
-  --tests '*EducationalSimulationEngineTest'`: 11 tests, zero failures/skips.
+- PASS `:jvm-data:test` (full standalone core-data suite): 30 tests, zero
+  failures/skips; the filtered engine test classes total 11 tests.
   Android runtime, native, full integration, APK and release gates NOT RUN.
   Next: C-03/C-04 broader cross-engine and UI coverage, then device/UI
   validation when an SDK is available.
