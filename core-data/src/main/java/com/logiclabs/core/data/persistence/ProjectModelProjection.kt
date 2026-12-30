@@ -61,7 +61,7 @@ object ProjectModelProjection {
         // Permit identical compatible references only; reject if the new reference differs from the
         // component's current model unless the new reference is the same id/version and has PROJECT origin.
         val currentModels = circuit.components.associate { it.id to it.model }
-        val updates = bindings.mapValues { componentId, key ->
+        val updates = bindings.mapValues { (componentId, key) ->
             val current = currentModels[componentId]
             // If the component already has a model reference, only permit an identical compatible reference with PROJECT origin.
             if (current != null) {

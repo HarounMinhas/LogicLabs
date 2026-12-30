@@ -27,7 +27,7 @@ class CircuitProjectCodecTest {
     }
 
     @Test fun libraryAndNamedPortsKeepVersionOriginAndOrder() {
-        val ref = ModelReference("network", 7, ModelOrigin.IMPORTED)
+        val ref = ModelReference("network", 7, ModelOrigin.PROJECT)
         val def = SubcircuitDefinition(ref, "Two terminals", listOf(
             SubcircuitPort(CircuitPin("a", "+", PinFunction.CONTROL, PinPolarity.POSITIVE), "s"),
             SubcircuitPort(CircuitPin("b", "−"), "g")), root.copy(ground = null))
