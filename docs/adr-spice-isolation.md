@@ -18,7 +18,8 @@ runs, including cancellation cleanup. A fresh PIE executable linked to pinned
 ngspice 47 receives one bounded binary request on stdin. The app builds it
 only from SpiceNetlistCompiler output. No user command, path or executable is
 accepted. The worker checks field sizes, line characters, element initials
-and directive positions before calling ngSpice_Circ. It runs one synchronous
+and directive positions (including only generated `LL_SUBCKT_*` headers and X
+calls) before calling ngSpice_Circ. It runs one synchronous
 analysis with startup files disabled. Missing workers fail closed. Existing
 JNI remains independently testable and is never an automatic fallback.
 

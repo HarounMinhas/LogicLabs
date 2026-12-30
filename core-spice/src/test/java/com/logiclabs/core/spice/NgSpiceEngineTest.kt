@@ -117,6 +117,22 @@ class NgSpiceEngineTest {
         val res = result(imported.circuit, imported.analysis)
         assertEquals(5.0, res.signal("v(${res.nodeNames.getValue("out")})").real.single(), 1e-8)
     }
+    @Test fun importedSubcircuitReachesNativeAndMatchesAnalyticalDivider() = runBlocking {
+        val imported = RestrictedSpiceImport.parse("""
+Subcircuit divider
+.subckt divider in out
+Rtop in mid 1k
+Rbot mid out 2k
+.ends divider
+V1 src 0 DC 10
+Xload src load divider
+Rload load 0 1k
+.op
+.end
+""".trimIndent())
+        val res = result(imported.circuit, imported.analysis)
+        assertEquals(2.5, res.signal("v(${res.nodeNames.getValue("load")})").real.single(), 1e-8)
+    }
     @Test fun currentSourceSweepUsesAmpereAxis() = runBlocking {
         val board = CircuitModel(listOf("g", "out").map(::ElectricalNode), emptyList(), listOf(
             c("current", "i", "I1", "g", "out", "dc" to 0.0),

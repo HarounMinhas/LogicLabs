@@ -125,7 +125,10 @@ int main() {
                 line.rfind(".dc ", 0)) return invalid;
         } else if (i == lines.size() - 3) {
             if (line.rfind(".save ", 0)) return invalid;
-        } else if (!std::strchr("RCLVIDQMJEG", line.front()) && line.rfind(".model LL_", 0)) {
+        } else if (!std::strchr("RCLVIDQMJEGX", line.front()) &&
+                   line.rfind(".model LL_", 0) &&
+                   line.rfind(".subckt LL_SUBCKT_", 0) &&
+                   line.rfind(".ends LL_SUBCKT_", 0)) {
             return invalid;
         }
     }

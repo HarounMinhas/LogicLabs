@@ -19,15 +19,103 @@ class SubcircuitTest {
         assertThrows(IllegalArgumentException::class.java) { circuit.validateStructure() }
     }
 
-    @Test fun nestedCallsUseLocalIdsAndNamedPortsButAreNeverSilentlyCompiled() {
+    @Test fun nestedCallsUseLocalIdsAndNamedPortsAndCompileDeterministically() {
         val outer = definition("outer", call("leaf"))
         val circuit = root.copy(components = listOf(call("outer")), subcircuits = listOf(outer, leaf))
         circuit.validateStructure()
+        val expected = """LogicLabs circuit
+.subckt LL_SUBCKT_1 p1 p2
+R1 p1 p2 1000.0
+.ends LL_SUBCKT_1
+.subckt LL_SUBCKT_2 p1 p2
+X1 p1 p2 LL_SUBCKT_1
+.ends LL_SUBCKT_2
+X1 n1 0 LL_SUBCKT_2
+.save v(n1)
+.op
+.end
+"""
+        val compiled = SpiceNetlistCompiler.compile(circuit, AnalysisRequest.OperatingPoint)
+        assertEquals(expected, compiled.text())
+        assertEquals(expected, SpiceNetlistCompiler.compile(
+            circuit.copy(subcircuits = listOf(leaf, outer)), AnalysisRequest.OperatingPoint).text())
+        assertEquals(mapOf("part" to "X1"), compiled.componentNames)
+        assertEquals(mapOf("hi" to "n1", "lo" to "0"), compiled.nodeNames)
+        val flat = SpiceNetlistCompiler.compile(
+            scope.copy(ground = "lo", subcircuits = listOf(leaf)), AnalysisRequest.OperatingPoint)
+        assertFalse(flat.text().contains(".subckt"))
+        assertTrue(flat.text().contains("R1 n1 0 1000.0"))
+    }
+
+    @Test fun emittedNamesFollowChildFirstDefinitionOrderIndependentlyOfIdSorting() {
+        val circuit = root.copy(
+            components = listOf(call("a")),
+            subcircuits = listOf(definition("a", call("z")), definition("z"))
+        )
+        val expected = """LogicLabs circuit
+.subckt LL_SUBCKT_1 p1 p2
+R1 p1 p2 1000.0
+.ends LL_SUBCKT_1
+.subckt LL_SUBCKT_2 p1 p2
+X1 p1 p2 LL_SUBCKT_1
+.ends LL_SUBCKT_2
+X1 n1 0 LL_SUBCKT_2
+.save v(n1)
+.op
+.end
+"""
+        assertEquals(expected, SpiceNetlistCompiler.compile(circuit, AnalysisRequest.OperatingPoint).text())
+    }
+
+    @Test fun repeatedCallsShareOneDefinitionAndExpansionIsBounded() {
+        val twoCalls = root.copy(components = listOf(
+            call("leaf").copy(id = "first", reference = "X2"),
+            call("leaf").copy(id = "second", reference = "X1")
+        ))
+        val compiled = SpiceNetlistCompiler.compile(twoCalls, AnalysisRequest.OperatingPoint)
+        assertEquals(1, compiled.lines.count { it == ".subckt LL_SUBCKT_1 p1 p2" })
+        assertEquals(listOf("X1 n1 0 LL_SUBCKT_1", "X2 n1 0 LL_SUBCKT_1"),
+            compiled.lines.filter { it.startsWith("X") })
+        assertEquals(mapOf("second" to "X1", "first" to "X2"), compiled.componentNames)
+
+        val big = scope.copy(components = (1..300).map {
+            ComponentInstance("r$it", "resistor", "R$it", pins)
+        })
+        val heavy = definition("heavy").copy(body = big)
+        val one = root.copy(components = listOf(call("heavy")), subcircuits = listOf(heavy))
+        assertTrue(SpiceNetlistCompiler.compile(one, AnalysisRequest.OperatingPoint).lines.any { it.startsWith("X1 ") })
+        val many = one.copy(components = listOf(
+            call("heavy").copy(id = "a", reference = "X1"),
+            call("heavy").copy(id = "b", reference = "X2")
+        ))
         assertThrows(IllegalArgumentException::class.java) {
-            SpiceNetlistCompiler.compile(circuit, AnalysisRequest.OperatingPoint)
+            SpiceNetlistCompiler.compile(many, AnalysisRequest.OperatingPoint)
+        }
+    }
+
+    @Test fun bodyLocalModelsAreCanonicalizedOnceAndConflictsRejected() {
+        val model = CircuitLocalModel("dm", 1, "source", ".model DM D(IS=1e-14)")
+        val diode = ComponentInstance("d", "diode", "D1", pins,
+            model = ModelReference("dm", 1, ModelOrigin.PROJECT))
+        val withDiode = definition("withdiode").let {
+            it.copy(body = it.body.copy(components = listOf(diode), localModels = listOf(model)))
+        }
+        val supply = ComponentInstance("v", "voltage", "V1", pins, mapOf("dc" to 5.0))
+        val circuit = root.copy(components = listOf(call("withdiode"), supply), subcircuits = listOf(withDiode))
+        val compiled = SpiceNetlistCompiler.compile(circuit, AnalysisRequest.OperatingPoint)
+        assertTrue(compiled.text().contains(".model LL_LOCAL_DM D(IS=1.0E-14)"))
+        assertTrue(compiled.text().contains("D1 p1 p2 LL_LOCAL_DM"))
+        assertFalse(compiled.text().contains(".model LL_D"))
+        assertEquals(1, compiled.lines.count { it.startsWith(".model ") })
+        assertTrue(compiled.diagnostics.any { it.startsWith("Local models") })
+        val conflict = CircuitLocalModel("other", 1, "source", ".model DM D(IS=2e-14)")
+        assertThrows(IllegalArgumentException::class.java) {
+            SpiceNetlistCompiler.compile(circuit.copy(localModels = listOf(conflict)), AnalysisRequest.OperatingPoint)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            SpiceNetlistCompiler.compile(scope.copy(ground = "lo", subcircuits = listOf(leaf)), AnalysisRequest.OperatingPoint)
+            SpiceNetlistCompiler.compile(circuit.copy(subcircuits = listOf(withDiode.copy(
+                ports = listOf(withDiode.ports.first(), withDiode.ports.last().copy(nodeId = "hi"))
+            ))), AnalysisRequest.OperatingPoint)
         }
     }
 

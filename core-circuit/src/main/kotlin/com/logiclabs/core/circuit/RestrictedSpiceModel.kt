@@ -48,4 +48,15 @@ object RestrictedSpiceModel {
         require(models.map { it.name }.toSet().size == models.size) { "Duplicate model name" }
         return models
     }
+
+    /** SPICE model type required by a catalog component, or null if it cannot bind a local model. */
+    fun expectedType(componentTypeId: String): String? = when (componentTypeId) {
+        "diode", "led" -> "D"
+        "npn" -> "NPN"
+        "pnp" -> "PNP"
+        "nmos" -> "NMOS"
+        "pmos" -> "PMOS"
+        "njfet" -> "NJF"
+        else -> null
+    }
 }

@@ -1143,3 +1143,46 @@ unchanged.
   Android runtime, native, full integration, APK and release gates NOT RUN.
   Next: C-03/C-04 broader cross-engine and UI coverage, then device/UI
   validation when an SDK is available.
+
+## 2026-12-30 — JVM compilation regression fix and verification
+
+- Based on `155d50d`. Fix: `ProjectModelProjection.kt` `associate` instead of `associateBy`,
+  `PROJECT origin` validation in binding override. Committed with `[skip ci]`.
+- PASS full standalone JVM build (`bash scripts/test-smart.sh --base HEAD --all`):
+  core-circuit: **49 tests**, core-digital: tests available, jvm-data: **55 tests**,
+  zero failures, errors or skips across 159 distinct JVM tests. All regression tests
+  preserved; [skip ci] on all new commits maintained. Evidence: `.gradle/logiclabs-logs/build.TislhV.log`.
+  Android runtime, native, full integration, APK and release gates NOT RUN (no SDK).
+  Next: integrate remote commits, C-03/C-04/C-05 PARTIAL pending outstanding acceptance.
+
+## 2026-12-31 — H-04/D-07 restricted subcircuits and H-03/M-05 shared model bindings
+
+- Based on `f92992a`. `RestrictedSpiceImport` now accepts restricted
+  `.SUBCKT`/`.ENDS` definitions and `X` calls with ordered explicit pin mapping,
+  forward references, 64-definition/128-port/512-component/1024-node limits and
+  16-level nesting; invalid, duplicate, mismatched, nested, parameterized or
+  recursive definitions and invalid pin mappings fail before compilation.
+  `SpiceNetlistCompiler` emits reachable child-first deterministic
+  `LL_SUBCKT_N` definitions (ordering independent of ID sorting), deduplicates
+  shared definitions, bounds expanded components (512), canonicalizes body local
+  models, and rejects missing/mismatched references, collisions and cycles. The
+  isolated worker allowlist accepts only generated `LL_SUBCKT_*` headers and X
+  calls alongside the existing model/element allowlist. H-04/D-07 remain
+  PARTIAL: host acceptance tests PASS, Android runtime NOT RUN (SDK unavailable)
+  and prerequisites H-03/H-04 Android UI validation remain deferred.
+- Fixed H-03/M-05 host regression: multiple components may share one local-model
+  binding key; projection validates metadata/content bounds and model/component
+  type compatibility; LLPR v4 round-trips shared bindings and compiles them to
+  one canonical declaration. H-03/M-05 remain PARTIAL pending Android UI
+  compilation/runtime validation.
+- PASS `bash scripts/test-smart.sh --base HEAD`: 147 JVM tests
+  (core-circuit 55, core-digital 37, jvm-data 55), zero failures/errors/skips;
+  log `.gradle/logiclabs-logs/build.K2i4BP.log`.
+- PASS host JNI/worker JUnitCore run using cached pinned host ngspice 47 library
+  and rebuilt `spice_worker.cpp` binaries (`g++ -Werror`, `LOGICLABS_HOST_JNI`):
+  33 tests (20 NgSpiceEngine, 9 IsolatedSpiceEngine, 4
+  NativeStatusClassification), zero failures/errors/skips; imported subcircuit
+  divider reaches direct JNI and isolated worker at 2.5 V (analytical 2.5 V).
+  Backlog check PASS (150 tasks). Android runtime, full integration, APK, lint,
+  security/license and release gates NOT RUN. Next: H-05 bounded PARAM/FUNC or
+  D-03 golden coverage; Android UI validation when SDK is available.

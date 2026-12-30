@@ -30,49 +30,107 @@ object SpiceNetlistCompiler {
         require(bindings.size <= MAX_COMPONENTS) { "Too many model bindings" }
         val explicit = bindings.mapValues { RestrictedSpiceModel.parse(it.value) }
         require(circuit.components.map { it.id }.toSet().containsAll(explicit.keys)) { "Unknown model binding component" }
+        require(circuit.components.none { it.typeId == SubcircuitDefinition.TYPE_ID && it.id in explicit }) {
+            "Subcircuit instances do not accept model bindings"
+        }
         require(circuit.ad200 == null) { "AD-200 projects require an explicit simulation projection" }
-        require(circuit.subcircuits.isEmpty()) {
-            "Subcircuit compilation is not supported"
-        }
         circuit.validateStructure()
-        val localLibrary = circuit.localModels.associateBy { it.id to it.version }
-        val parsedLibrary = localLibrary.mapValues { RestrictedSpiceModel.parse(it.value.content) }
-        val parsed = linkedMapOf<String, RestrictedModel>()
-        for (instance in circuit.components) {
-            val explicitModel = explicit[instance.id]
-            val reference = instance.model?.takeIf { it.origin == ModelOrigin.PROJECT }
-            // Prevent explicit bindings from silently overriding existing built-in or conflicting model references.
-            // Permit identical compatible references only: the explicit binding's model name must match the
-            // component's existing model ID. IMPORTED origins are always rejected; PROJECT and BUILT_IN
-            // models may only be overridden by an explicit binding referencing the identical model name.
-            if (instance.model != null) {
-                if (instance.model.origin == ModelOrigin.IMPORTED && explicitModel != null) {
-                    throw IllegalArgumentException("Explicit binding may not override IMPORTED model reference ${instance.model.id}")
-                }
-                // Identical compatible reference: explicit binding model name must match existing model ID
-                if (explicitModel != null && explicitModel.name != instance.model.id) {
-                    throw IllegalArgumentException("Explicit binding ${explicitModel.name} conflicts with existing model ${instance.model.id}")
-                }
+        val library = circuit.subcircuits.associateBy { it.reference.id }
+
+        val reachable = sortedSetOf<String>()
+        fun collect(scope: CircuitModel) {
+            for (part in scope.components) {
+                if (part.typeId != SubcircuitDefinition.TYPE_ID) continue
+                val id = requireNotNull(part.model).id
+                if (reachable.add(id)) collect(library.getValue(id).body)
             }
-            if (reference != null) {
-                if (reference.origin != ModelOrigin.PROJECT) {
-                    throw IllegalArgumentException("IMPORTED model references are not supported in local model resolution")
-                }
-                val parsedLocal = requireNotNull(parsedLibrary[reference.id to reference.version]) {
-                    "Unknown local model: ${reference.id}"
-                }
-                if (explicitModel != null) require(explicitModel == parsedLocal) { "Conflicting local model binding" }
-                parsed[instance.id] = parsedLocal
-            } else if (explicitModel != null) parsed[instance.id] = explicitModel
         }
-        val allDeclarations = parsed.values + parsedLibrary.values
+        collect(circuit)
+        val definitionOrder = mutableListOf<SubcircuitDefinition>()
+        val ordered = mutableSetOf<String>()
+        fun order(id: String) {
+            if (!ordered.add(id)) return
+            val def = library.getValue(id)
+            def.body.components
+                .filter { it.typeId == SubcircuitDefinition.TYPE_ID }
+                .map { requireNotNull(it.model).id }
+                .distinct().sorted().forEach(::order)
+            definitionOrder.add(def)
+        }
+        reachable.sorted().forEach(::order)
+        val emittedSubcircuits = definitionOrder.withIndex()
+            .associate { (index, def) -> def.reference.id to "LL_SUBCKT_${index + 1}" }
+
+        // Bound actual hierarchical expansion, not just source line count.
+        val subcircuitCosts = mutableMapOf<String, Long>()
+        fun cappedAdd(a: Long, b: Long): Long =
+            if (a > MAX_COMPONENTS || b > MAX_COMPONENTS || a + b > MAX_COMPONENTS) MAX_COMPONENTS + 1L else a + b
+        fun directCost(part: ComponentInstance): Long = when {
+            part.typeId == "potentiometer" -> 2L
+            part.typeId == "voltage" && (part.parameters["seriesResistance"] ?: 0.0) != 0.0 -> 2L
+            else -> 1L
+        }
+        fun subcircuitCost(id: String): Long = subcircuitCosts.getOrPut(id) {
+            var total = 0L
+            for (part in library.getValue(id).body.components) {
+                val cost = if (part.typeId == SubcircuitDefinition.TYPE_ID) {
+                    1L + subcircuitCost(requireNotNull(part.model).id)
+                } else directCost(part)
+                total = cappedAdd(total, cost)
+            }
+            total
+        }
+        var totalCost = 0L
+        for (part in circuit.components) {
+            val cost = if (part.typeId == SubcircuitDefinition.TYPE_ID) {
+                1L + subcircuitCost(requireNotNull(part.model).id)
+            } else directCost(part)
+            totalCost = cappedAdd(totalCost, cost)
+        }
+        require(totalCost <= MAX_COMPONENTS) { "Expanded component limit" }
+
+        val parsedRootLibrary = circuit.localModels.associateBy { it.id to it.version }
+            .mapValues { RestrictedSpiceModel.parse(it.value.content) }
+        val parsedBodyLibraries = reachable.associateWith { id ->
+            library.getValue(id).body.localModels.associateBy { it.id to it.version }
+                .mapValues { RestrictedSpiceModel.parse(it.value.content) }
+        }
+        fun resolveLocal(
+            instance: ComponentInstance,
+            scopeLibrary: Map<Pair<String, Int>, RestrictedModel>,
+            explicitModel: RestrictedModel?
+        ): RestrictedModel? {
+            if (instance.typeId == SubcircuitDefinition.TYPE_ID) return null
+            val ref = instance.model
+            val parsedReference = if (ref != null && ref.origin == ModelOrigin.PROJECT) {
+                requireNotNull(scopeLibrary[ref.id to ref.version]) { "Unknown local model: ${ref.id}" }
+            } else null
+            if (explicitModel != null) {
+                require(ref == null || ref.origin == ModelOrigin.PROJECT) {
+                    "Explicit binding may not override ${ref?.origin ?: "built-in"} model reference"
+                }
+                if (parsedReference != null) require(explicitModel == parsedReference) { "Conflicting local model binding" }
+                return explicitModel
+            }
+            require(ref == null || ref.origin != ModelOrigin.IMPORTED) {
+                "IMPORTED model references are not supported in local model resolution"
+            }
+            return parsedReference
+        }
+        val rootResolved = circuit.components.filter { it.typeId != SubcircuitDefinition.TYPE_ID }
+            .associate { it.id to resolveLocal(it, parsedRootLibrary, explicit[it.id]) }
+        val allDeclarations = rootResolved.values.filterNotNull() + parsedRootLibrary.values +
+            parsedBodyLibraries.values.flatMap { it.values }
         val builtinNames = ComponentCatalog.models.keys.map { it.uppercase(Locale.ROOT) }.toSet()
+        fun emittedName(model: RestrictedModel) = "LL_LOCAL_${model.name}"
         require(allDeclarations.groupBy { it.name }.values.all { entries -> entries.distinct().size == 1 }) {
             "Conflicting local model name"
         }
-        fun emittedName(model: RestrictedModel) = "LL_LOCAL_${model.name}"
         require(allDeclarations.none { it.name in builtinNames || emittedName(it) in builtinNames }) {
             "Local model collides with built-in model"
+        }
+        require(emittedSubcircuits.values.none { name -> name in builtinNames || allDeclarations.any { emittedName(it) == name } }) {
+            "Subcircuit name collides with a model name"
         }
         require(circuit.components.isNotEmpty()) { "Empty circuit" }
         val nodes = circuit.nodes.map { it.id }
@@ -86,95 +144,141 @@ object SpiceNetlistCompiler {
         require(ground in roots) { "Ground is not connected to a component" }
         val names = (roots - ground).sorted().mapIndexed { i, n -> n to "n${i + 1}" }.toMap() + (ground to "0")
         val mappedNodes = nodes.mapNotNull { n -> names[root(n)]?.let { n to it } }.toMap()
-        val out = mutableListOf("LogicLabs circuit")
         val diagnostics = mutableListOf<String>()
         val models = sortedSetOf<String>()
         val localModels = sortedMapOf<String, RestrictedModel>()
         val elementNames = linkedMapOf<String, String>()
         val vectors = linkedSetOf<String>()
         val adjacency = roots.associateWith { mutableSetOf<String>() }
-        var expanded = 0
-        // Independent ideal voltage sources in a closed loop produce an
-        // underdetermined branch current (even if their voltages agree).
-        val idealSourceParent = names.values.associateWith { it }.toMutableMap()
-        fun sourceRoot(node: String): String {
-            var n = node
-            while (idealSourceParent.getValue(n) != n) n = idealSourceParent.getValue(n)
-            return n
+        val rootLines = mutableListOf<String>()
+        val definitionLines = linkedMapOf<String, MutableList<String>>()
+
+        fun bodyNodeNames(def: SubcircuitDefinition): Map<String, String> {
+            val bodyNets = def.body.topology().resolveNets()
+            val groundRoot = def.body.ground?.let { bodyNets.getValue(it) }
+            val portRoots = def.ports.map { bodyNets.getValue(it.nodeId) }
+            require(portRoots.toSet().size == portRoots.size) { "Subcircuit ports share a local net" }
+            if (groundRoot != null) require(groundRoot !in portRoots) { "Subcircuit port connected to global ground" }
+            val rootNames = mutableMapOf<String, String>()
+            def.ports.forEachIndexed { i, port -> rootNames[bodyNets.getValue(port.nodeId)] = "p${i + 1}" }
+            if (groundRoot != null) rootNames[groundRoot] = "0"
+            (bodyNets.values.toSet() - rootNames.keys).sorted().forEachIndexed { i, n -> rootNames[n] = "n${i + 1}" }
+            return def.body.nodes.associate { it.id to rootNames.getValue(bodyNets.getValue(it.id)) }
         }
 
-        for ((index, instance) in circuit.components.sortedWith(compareBy({ it.reference.lowercase(Locale.ROOT) }, { it.id })).withIndex()) {
-            val def = requireNotNull(ComponentCatalog.find(instance.typeId)) { "Unsupported component: ${instance.typeId}" }
-            require(analysis.kind in def.analyses) { "Unsupported analysis for ${instance.reference}" }
-            fun p(id: String) = instance.parameters[id] ?: def.parameters.first { it.id == id }.default
-            fun f(id: String) = number(p(id))
-            val pins = def.pins.map { mappedNodes.getValue(instance.pins.getValue(it.id)) }
-            val joined = pins.joinToString(" ")
-            val a = pins[0]; val b = pins[1]
-            val name = "${def.spiceKind.prefix}${index + 1}"
-            elementNames[instance.id] = name
-            val connected = instance.pins.values.map { root(it) }
-            // Connectivity warning is topological, not a DC path/convergence guarantee.
-            for (r in connected) adjacency.getValue(r).addAll(connected)
-            val local = parsed[instance.id]
-            if (local != null) {
-                val expectedType = when (instance.typeId) {
-                    "diode", "led" -> "D"
-                    "npn" -> "NPN"; "pnp" -> "PNP"; "nmos" -> "NMOS"; "pmos" -> "PMOS"; "njfet" -> "NJF"
-                    else -> throw IllegalArgumentException("Component does not accept a local model")
-                }
-                require(local.type == expectedType) { "Local model type does not match component" }
-                localModels[local.name] = local
+        fun emitScope(
+            scope: CircuitModel,
+            lines: MutableList<String>,
+            isRoot: Boolean,
+            nodeMap: Map<String, String>,
+            scopeLibrary: Map<Pair<String, Int>, RestrictedModel>
+        ) {
+            val sourceParent = nodeMap.values.toSet().associateWith { it }.toMutableMap()
+            fun sourceRoot(node: String): String {
+                var n = node
+                while (sourceParent.getValue(n) != n) n = sourceParent.getValue(n)
+                return n
             }
-            val model = local?.let { emittedName(it) } ?: def.modelId
-            if (local == null && model != null) models.add(model)
-            if (def.spiceKind in setOf(SpiceKind.VOLTAGE, SpiceKind.SINE, SpiceKind.PULSE, SpiceKind.VCVS)) {
-                val resistance = instance.parameters["seriesResistance"] ?: 0.0
-                require(a != b || resistance > 0) { "Shorted ideal voltage source: ${instance.reference}" }
-                if (def.spiceKind != SpiceKind.VCVS && resistance == 0.0) {
-                    val ra = sourceRoot(a); val rb = sourceRoot(b)
-                    require(ra != rb) { "Loop of ideal voltage sources: ${instance.reference}" }
-                    idealSourceParent[ra] = rb
-                }
-                vectors.add("i($name)")
-            }
-            when (def.spiceKind) {
-                SpiceKind.RESISTOR -> out.add("$name $joined ${f("resistance")}")
-                SpiceKind.CAPACITOR -> out.add("$name $joined ${f("capacitance")} IC=${f("initialVoltage")}")
-                SpiceKind.INDUCTOR -> out.add("$name $joined ${f("inductance")} IC=${f("initialCurrent")}")
-                SpiceKind.POTENTIOMETER -> {
-                    val w = pins[2]
-                    out.add("${name}a $a $w ${number((p("resistance") * p("position")).coerceAtLeast(0.01))}")
-                    out.add("${name}b $w $b ${number((p("resistance") * (1 - p("position"))).coerceAtLeast(0.01))}")
-                    expanded++
-                }
-                SpiceKind.VOLTAGE -> {
-                    val positive = if (p("seriesResistance") == 0.0) a else "ni${index + 1}"
-                    out.add("$name $positive $b DC ${f("dc")} AC ${f("ac")}")
-                    if (positive != a) {
-                        out.add("Rser${index + 1} $positive $a ${f("seriesResistance")}")
-                        expanded++
+            val orderedParts = scope.components.sortedWith(
+                compareBy({ it.reference.lowercase(Locale.ROOT) }, { it.id })
+            )
+            for ((index, instance) in orderedParts.withIndex()) {
+                if (instance.typeId == SubcircuitDefinition.TYPE_ID) {
+                    val ref = requireNotNull(instance.model)
+                    val callee = requireNotNull(library[ref.id]) { "Unknown subcircuit: ${ref.id}" }
+                    require(callee.reference == ref) { "Mismatched subcircuit version or origin" }
+                    val pins = callee.ports.map { port -> nodeMap.getValue(instance.pins.getValue(port.pin.id)) }
+                    val name = "X${index + 1}"
+                    if (isRoot) elementNames[instance.id] = name
+                    lines.add("$name ${pins.joinToString(" ")} ${emittedSubcircuits.getValue(ref.id)}")
+                    if (isRoot) {
+                        val connected = instance.pins.values.map { root(it) }
+                        for (r in connected) adjacency.getValue(r).addAll(connected)
                     }
+                    continue
                 }
-                SpiceKind.CURRENT -> out.add("$name $joined DC ${f("dc")} AC ${f("ac")}")
-                SpiceKind.SINE -> out.add("$name $joined DC ${f("offset")} AC ${f("ac")} SIN(${f("offset")} ${f("amplitude")} ${f("frequency")})")
-                SpiceKind.PULSE -> {
-                    require(p("rise") + p("fall") + p("width") <= p("period")) { "Pulse edges and width exceed period" }
-                    out.add("$name $joined PULSE(${f("low")} ${f("high")} ${f("delay")} ${f("rise")} ${f("fall")} ${f("width")} ${f("period")})")
+                val def = requireNotNull(ComponentCatalog.find(instance.typeId)) { "Unsupported component: ${instance.typeId}" }
+                require(analysis.kind in def.analyses) { "Unsupported analysis for ${instance.reference}" }
+                fun p(id: String) = instance.parameters[id] ?: def.parameters.first { it.id == id }.default
+                fun f(id: String) = number(p(id))
+                val pins = def.pins.map { nodeMap.getValue(instance.pins.getValue(it.id)) }
+                val joined = pins.joinToString(" ")
+                val a = pins[0]; val b = pins[1]
+                val name = "${def.spiceKind.prefix}${index + 1}"
+                if (isRoot) elementNames[instance.id] = name
+                val connected = if (isRoot) instance.pins.values.map { root(it) } else emptyList()
+                if (isRoot) for (r in connected) adjacency.getValue(r).addAll(connected)
+                val local = if (isRoot) rootResolved[instance.id] else resolveLocal(instance, scopeLibrary, null)
+                if (local != null) {
+                    val expected = RestrictedSpiceModel.expectedType(instance.typeId)
+                        ?: throw IllegalArgumentException("Component does not accept a local model")
+                    require(local.type == expected) { "Local model type does not match component" }
+                    localModels[local.name] = local
                 }
-                SpiceKind.DIODE, SpiceKind.BJT, SpiceKind.JFET -> out.add("$name $joined $model")
-                SpiceKind.MOSFET -> out.add("$name $joined $model W=1e-5 L=1e-6")
-                SpiceKind.VCVS, SpiceKind.VCCS -> out.add("$name $joined ${f("gain")}")
+                val model = local?.let { emittedName(it) } ?: def.modelId
+                if (local == null && model != null) models.add(model)
+                if (def.spiceKind in setOf(SpiceKind.VOLTAGE, SpiceKind.SINE, SpiceKind.PULSE, SpiceKind.VCVS)) {
+                    val resistance = instance.parameters["seriesResistance"] ?: 0.0
+                    require(a != b || resistance > 0) { "Shorted ideal voltage source: ${instance.reference}" }
+                    if (def.spiceKind != SpiceKind.VCVS && resistance == 0.0) {
+                        val ra = sourceRoot(a); val rb = sourceRoot(b)
+                        require(ra != rb) { "Loop of ideal voltage sources: ${instance.reference}" }
+                        sourceParent[ra] = rb
+                    }
+                    if (isRoot) vectors.add("i($name)")
+                }
+                when (def.spiceKind) {
+                    SpiceKind.RESISTOR -> lines.add("$name $joined ${f("resistance")}")
+                    SpiceKind.CAPACITOR -> lines.add("$name $joined ${f("capacitance")} IC=${f("initialVoltage")}")
+                    SpiceKind.INDUCTOR -> lines.add("$name $joined ${f("inductance")} IC=${f("initialCurrent")}")
+                    SpiceKind.POTENTIOMETER -> {
+                        val w = pins[2]
+                        lines.add("${name}a $a $w ${number((p("resistance") * p("position")).coerceAtLeast(0.01))}")
+                        lines.add("${name}b $w $b ${number((p("resistance") * (1 - p("position"))).coerceAtLeast(0.01))}")
+                    }
+                    SpiceKind.VOLTAGE -> {
+                        val positive = if (p("seriesResistance") == 0.0) a else "ni${index + 1}"
+                        lines.add("$name $positive $b DC ${f("dc")} AC ${f("ac")}")
+                        if (positive != a) lines.add("Rser${index + 1} $positive $a ${f("seriesResistance")}")
+                    }
+                    SpiceKind.CURRENT -> lines.add("$name $joined DC ${f("dc")} AC ${f("ac")}")
+                    SpiceKind.SINE -> lines.add("$name $joined DC ${f("offset")} AC ${f("ac")} SIN(${f("offset")} ${f("amplitude")} ${f("frequency")})")
+                    SpiceKind.PULSE -> {
+                        require(p("rise") + p("fall") + p("width") <= p("period")) { "Pulse edges and width exceed period" }
+                        lines.add("$name $joined PULSE(${f("low")} ${f("high")} ${f("delay")} ${f("rise")} ${f("fall")} ${f("width")} ${f("period")})")
+                    }
+                    SpiceKind.DIODE, SpiceKind.BJT, SpiceKind.JFET -> lines.add("$name $joined $model")
+                    SpiceKind.MOSFET -> lines.add("$name $joined $model W=1e-5 L=1e-6")
+                    SpiceKind.VCVS, SpiceKind.VCCS -> lines.add("$name $joined ${f("gain")}")
+                }
             }
         }
-        require(circuit.components.size + expanded <= MAX_COMPONENTS) { "Expanded component limit" }
+
+        for (def in definitionOrder) {
+            val lines = mutableListOf<String>()
+            emitScope(def.body, lines, false, bodyNodeNames(def),
+                parsedBodyLibraries.getValue(def.reference.id))
+            definitionLines[def.reference.id] = lines
+        }
+        emitScope(circuit, rootLines, true, mappedNodes, parsedRootLibrary)
+
         val seen = mutableSetOf(ground)
         val pending = ArrayDeque<String>().apply { add(ground) }
         while (pending.isNotEmpty()) for (n in adjacency.getValue(pending.removeFirst())) if (seen.add(n)) pending.add(n)
         if (seen.size != roots.size) diagnostics.add("Floating connected island; ngspice may reject the operating point")
         if (models.isNotEmpty()) diagnostics.add("Semiconductor models are generic, not manufacturer-calibrated")
-        models.forEach { out.add(ComponentCatalog.models.getValue(it)) }
         if (localModels.isNotEmpty()) diagnostics.add("Local models are user-supplied and not independently calibrated")
+
+        val out = mutableListOf("LogicLabs circuit")
+        for (def in definitionOrder) {
+            val generated = emittedSubcircuits.getValue(def.reference.id)
+            val ports = (1..def.ports.size).joinToString(" ") { "p$it" }
+            out.add(".subckt $generated $ports")
+            out.addAll(definitionLines.getValue(def.reference.id))
+            out.add(".ends $generated")
+        }
+        out.addAll(rootLines)
+        models.forEach { out.add(ComponentCatalog.models.getValue(it)) }
         localModels.values.forEach { local ->
             val parameters = local.parameters.entries.joinToString(" ") { (key, value) -> "$key=${number(value)}" }
             out.add(".model ${emittedName(local)} ${local.type}($parameters)")

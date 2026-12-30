@@ -10,8 +10,9 @@ Source series resistance expands into an explicit resistor and internal node.
 
 Semiconductor definitions are illustrative generic models, not calibrated or
 vendor-specific. MOSFET terminals include bulk explicitly. Manufacturer imports,
-subcircuits, F/H/B/X elements and arbitrary behavioral expressions are not yet
-supported. No external model is silently accepted. The catalog is not yet the
+F/H/B/X elements and arbitrary behavioral expressions are not yet supported;
+restricted netlist import/compiler support explicit `.SUBCKT` calls separately.
+No external model is silently accepted. The catalog is not yet the
 breadboard placement/persistence catalog; the existing seven legacy types remain
 available in the UI.
 
@@ -38,4 +39,7 @@ IDs are unique within each scope. Built-in models have a separate origin.
 `CircuitModel.validateStructure()` checks all scopes, including unused definitions,
 rejects cycles and limits nesting to 16 definitions without expanding them.
 The origin records provenance only and grants no execution privileges. SPICE
-compilation rejects libraries until D-07 implements vetted, bounded expansion.
+compilation emits only reachable definitions with generated `LL_SUBCKT_N` names,
+deterministic port/internal-node mapping, deduplication of repeated calls and a
+512-component expanded limit; cycles, missing references and collisions fail
+before native execution.

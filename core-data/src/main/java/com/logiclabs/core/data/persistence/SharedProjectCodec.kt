@@ -54,10 +54,6 @@ object SharedProjectCodec {
         require(project.modelBindings.all { (component, key) -> component in components && key in keys }) {
             "Model binding refers to an unknown component or model"
         }
-        // Reject bindings where the model key references a model that would conflict
-        // with built-in models; only PROJECT-origin model references are allowed in bindings
-        val boundModelIds = project.modelBindings.values.map { key -> key.id }
-        require(boundModelIds.distinct().size == boundModelIds.size) { "Duplicate model binding targets" }
     }
 
     /** Validate metadata without requiring a full circuit migration; model text stays untrusted data. */

@@ -241,21 +241,36 @@ class SharedProjectCodecTest {
     }
 
     @Test fun sharedModelBindingsAreSupported() {
-        val model = ProjectLocalModel("id", 1, "source", ".model D D(IS=1e-14)")
+        val model = ProjectLocalModel("id", 1, "source", ".model DM D(IS=1e-14)")
         val part = ComponentInstance("d1", "diode", "D1",
             mapOf("a" to "n", "b" to "g"))
         val circuit = CircuitModel(
             listOf(ElectricalNode("g"), ElectricalNode("n")),
             emptyList(),
             listOf(part, part.copy(id = "d2", reference = "D2")), "g")
-        val result = ProjectModelProjection.apply(circuit, listOf(model),
-            mapOf("d1" to ProjectModelKey("id", 1),
-                  "d2" to ProjectModelKey("id", 1)))
+        val bindings = mapOf("d1" to ProjectModelKey("id", 1),
+                             "d2" to ProjectModelKey("id", 1))
+        val result = ProjectModelProjection.apply(circuit, listOf(model), bindings)
         assertEquals(1, result.localModels.size)
         assertTrue(result.components.all {
             it.model == ModelReference("id", 1, ModelOrigin.PROJECT)
         })
         result.validateStructure()
+        val saved = project.copy(circuit = circuit, localModels = listOf(model), modelBindings = bindings)
+        val decoded = SharedProjectCodec.decode(SharedProjectCodec.encode(saved))
+        assertEquals(saved, decoded)
+        assertEquals(result, SharedProjectCodec.engineCircuit(decoded))
+        val netlist = SharedProjectCodec.compileWithLocalModels(decoded, AnalysisRequest.OperatingPoint)
+        assertEquals(1, netlist.lines.count { it.startsWith(".model LL_LOCAL_DM ") })
+        assertEquals(2, netlist.lines.count { it.startsWith("D") && it.endsWith(" LL_LOCAL_DM") })
+        val mismatch = saved.copy(localModels = listOf(
+            ProjectLocalModel("id", 1, "source", ".model DM NPN(IS=1e-14)")))
+        assertThrows(IllegalArgumentException::class.java) {
+            SharedProjectCodec.compileWithLocalModels(mismatch, AnalysisRequest.OperatingPoint)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProjectModelProjection.apply(circuit, mismatch.localModels, bindings)
+        }
     }
 
     @Test fun importedModelReferencesAreRejected() {

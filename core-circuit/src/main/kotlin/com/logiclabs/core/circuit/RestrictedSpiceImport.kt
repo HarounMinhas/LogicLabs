@@ -15,6 +15,15 @@ object RestrictedSpiceImport {
 
     data class Imported(val circuit: CircuitModel, val analysis: AnalysisRequest)
 
+    private data class PendingCall(val callee: String, val nodes: List<String>)
+    private class ScopeBuilder {
+        val nodes = linkedSetOf<String>()
+        val components = mutableListOf<ComponentInstance>()
+        val refs = mutableSetOf<String>()
+        val calls = mutableMapOf<String, PendingCall>()
+    }
+    private class DefinitionBuilder(val name: String, val pins: List<String>, val scope: ScopeBuilder)
+
     /** Caller owns the stream. Bound reads even if its reported length is absent or false. */
     fun read(input: InputStream): Imported {
         val bytes = ByteArray(MAX_BYTES + 1)
@@ -54,16 +63,16 @@ object RestrictedSpiceImport {
         require(lines.size <= 2048 && lines.all { it.length <= MAX_LINE }) { "Too many or too long netlist lines" }
         require(lines.firstOrNull()?.isNotBlank() == true) { "A SPICE title line is required" }
 
-        val components = mutableListOf<ComponentInstance>()
-        val nodes = linkedSetOf<String>()
-        val refs = mutableSetOf<String>()
+        val root = ScopeBuilder()
+        val definitions = linkedMapOf<String, DefinitionBuilder>()
+        var current: DefinitionBuilder? = null
         var analysis: AnalysisRequest? = null
         var ended = false
-        fun node(token: String): String {
+        fun node(scope: ScopeBuilder, token: String): String {
             require(nodeSyntax.matches(token)) { "Invalid node name" }
             val n = token.lowercase(Locale.ROOT)
-            nodes.add(n)
-            require(nodes.size <= SpiceNetlistCompiler.MAX_NODES) { "Node limit exceeded" }
+            scope.nodes.add(n)
+            require(scope.nodes.size <= SpiceNetlistCompiler.MAX_NODES) { "Node limit exceeded" }
             return n
         }
         for ((i, raw) in lines.drop(1).withIndex()) {
@@ -74,42 +83,90 @@ object RestrictedSpiceImport {
                 val t = line.split(Regex("\\s+"))
                 val head = t[0].lowercase(Locale.ROOT)
                 if (head.startsWith(".")) {
-                    if (head == ".end") {
-                        require(t.size == 1) { "Invalid .end" }
-                        ended = true
-                        continue
-                    }
-                    require(analysis == null) { "Only one analysis is supported" }
-                    analysis = when (head) {
-                        ".op" -> {
-                            require(t.size == 1); AnalysisRequest.OperatingPoint
+                    when (head) {
+                        ".end" -> {
+                            require(t.size == 1) { "Invalid .end" }
+                            require(current == null) { "Missing .ends before .end" }
+                            ended = true
+                            continue
                         }
-                        ".tran" -> {
-                            val uic = t.last().equals("uic", true)
-                            val args = (if (uic) t.dropLast(1) else t).drop(1).map(::number)
-                            require(args.size in 2..4 && (args.size < 3 || args[2] == 0.0)) { "Only zero transient start time is supported" }
-                            AnalysisRequest.Transient(args[0], args[1], args.getOrElse(3) { args[0] }, uic)
-                        }
-                        ".ac" -> {
-                            require(t.size == 5)
-                            val scale = when (t[1].lowercase(Locale.ROOT)) {
-                                "lin" -> SweepScale.LINEAR; "dec" -> SweepScale.DECADE; "oct" -> SweepScale.OCTAVE
-                                else -> throw IllegalArgumentException("Invalid .ac scale")
+                        ".subckt" -> {
+                            require(current == null) { "Nested .subckt definitions are not supported" }
+                            require(t.size in 3..(SubcircuitDefinition.MAX_PORTS + 2)) { "Invalid subcircuit declaration" }
+                            require(refSyntax.matches(t[1])) { "Invalid subcircuit name" }
+                            require(definitions.size < SubcircuitDefinition.MAX_DEFINITIONS) { "Subcircuit definition limit exceeded" }
+                            val name = t[1].lowercase(Locale.ROOT)
+                            require(name !in definitions) { "Duplicate subcircuit name" }
+                            val pins = t.drop(2).map { token ->
+                                require(nodeSyntax.matches(token)) { "Invalid subcircuit pin name" }
+                                token.lowercase(Locale.ROOT)
                             }
-                            AnalysisRequest.AcSweep(scale, t[2].toInt(), number(t[3]), number(t[4]))
+                            require(pins.distinct().size == pins.size) { "Duplicate subcircuit pin" }
+                            require("0" !in pins) { "Subcircuit pin may not be ground node 0" }
+                            val scope = ScopeBuilder()
+                            scope.nodes.addAll(pins)
+                            val definition = DefinitionBuilder(name, pins, scope)
+                            definitions[name] = definition
+                            current = definition
+                            continue
                         }
-                        ".dc" -> {
-                            require(t.size == 5 && refSyntax.matches(t[1]))
-                            AnalysisRequest.DcSweep(t[1].lowercase(Locale.ROOT), number(t[2]), number(t[3]), number(t[4]))
+                        ".ends" -> {
+                            val active = requireNotNull(current) { "Unexpected .ends" }
+                            require(t.size in 1..2) { "Invalid .ends" }
+                            if (t.size == 2) require(t[1].equals(active.name, true)) { "Mismatched .ends name" }
+                            current = null
+                            continue
+                        }
+                        ".op", ".tran", ".ac", ".dc" -> {
+                            require(current == null) { "Analysis directive not allowed inside .subckt" }
+                            require(analysis == null) { "Only one analysis is supported" }
+                            analysis = when (head) {
+                                ".op" -> {
+                                    require(t.size == 1); AnalysisRequest.OperatingPoint
+                                }
+                                ".tran" -> {
+                                    val uic = t.last().equals("uic", true)
+                                    val args = (if (uic) t.dropLast(1) else t).drop(1).map(::number)
+                                    require(args.size in 2..4 && (args.size < 3 || args[2] == 0.0)) { "Only zero transient start time is supported" }
+                                    AnalysisRequest.Transient(args[0], args[1], args.getOrElse(3) { args[0] }, uic)
+                                }
+                                ".ac" -> {
+                                    require(t.size == 5)
+                                    val scale = when (t[1].lowercase(Locale.ROOT)) {
+                                        "lin" -> SweepScale.LINEAR; "dec" -> SweepScale.DECADE; "oct" -> SweepScale.OCTAVE
+                                        else -> throw IllegalArgumentException("Invalid .ac scale")
+                                    }
+                                    AnalysisRequest.AcSweep(scale, t[2].toInt(), number(t[3]), number(t[4]))
+                                }
+                                else -> {
+                                    require(t.size == 5 && refSyntax.matches(t[1]))
+                                    AnalysisRequest.DcSweep(t[1].lowercase(Locale.ROOT), number(t[2]), number(t[3]), number(t[4]))
+                                }
+                            }
+                            continue
                         }
                         else -> throw IllegalArgumentException("Unsupported directive: $head")
                     }
-                    continue
                 }
 
-                require(components.size < SpiceNetlistCompiler.MAX_COMPONENTS && refSyntax.matches(t[0]) &&
-                    refs.add(head) && t.size >= 4) { "Invalid, duplicate or excessive component" }
-                val pins = linkedMapOf("a" to node(t[1]), "b" to node(t[2]))
+                val scope = current?.scope ?: root
+                require(refSyntax.matches(t[0])) { "Invalid component reference" }
+                require(scope.components.size < SpiceNetlistCompiler.MAX_COMPONENTS) { "Component limit exceeded" }
+                require(scope.refs.add(head)) { "Duplicate component reference" }
+                if (head.first() == 'x') {
+                    require(t.size >= 3) { "Subcircuit call requires nodes and name" }
+                    require(t.size - 2 <= SubcircuitDefinition.MAX_PORTS) { "Too many subcircuit call pins" }
+                    require(refSyntax.matches(t.last())) { "Invalid subcircuit name" }
+                    val callee = t.last().lowercase(Locale.ROOT)
+                    val callNodes = t.subList(1, t.size - 1).map { node(scope, it) }
+                    val component = ComponentInstance(head, SubcircuitDefinition.TYPE_ID, t[0], emptyMap(),
+                        model = ModelReference(callee, 1, ModelOrigin.PROJECT))
+                    scope.components.add(component)
+                    scope.calls[component.id] = PendingCall(callee, callNodes)
+                    continue
+                }
+                require(t.size >= 4) { "Invalid, duplicate or excessive component" }
+                val pins = linkedMapOf("a" to node(scope, t[1]), "b" to node(scope, t[2]))
                 val params = mutableMapOf<String, Double>()
                 val type = when (head.first()) {
                     'r', 'c', 'l' -> {
@@ -141,20 +198,51 @@ object RestrictedSpiceImport {
                     }
                     'e', 'g' -> {
                         require(t.size == 6) { "Control nodes and gain required" }
-                        pins["cp"] = node(t[3]); pins["cn"] = node(t[4]); params["gain"] = number(t[5])
+                        pins["cp"] = node(scope, t[3]); pins["cn"] = node(scope, t[4]); params["gain"] = number(t[5])
                         if (head.first() == 'e') "vcvs" else "vccs"
                     }
                     else -> throw IllegalArgumentException("Unsupported element: ${t[0]}")
                 }
-                components.add(ComponentInstance(head, type, t[0], pins, params))
+                scope.components.add(ComponentInstance(head, type, t[0], pins, params))
             } catch (e: IllegalArgumentException) {
                 throw IllegalArgumentException("Line ${i + 2}: ${e.message ?: "invalid syntax"}", e)
             }
         }
-        require(ended) { "Missing .end" }
-        val circuit = CircuitModel(nodes.map { ElectricalNode(it) }, emptyList(), components, "0")
+        require(ended) { if (current != null) "Missing .ends and .end" else "Missing .end" }
+        require(current == null) { "Missing .ends" }
+
+        fun resolveCalls(scope: ScopeBuilder) {
+            for ((id, call) in scope.calls) {
+                val definition = requireNotNull(definitions[call.callee]) { "Unknown subcircuit: ${call.callee}" }
+                require(call.nodes.size == definition.pins.size) {
+                    "Subcircuit ${definition.name} expects ${definition.pins.size} pins"
+                }
+                val pins = linkedMapOf<String, String>()
+                definition.pins.forEachIndexed { index, pin -> pins[pin] = call.nodes[index] }
+                val componentIndex = scope.components.indexOfFirst { it.id == id }
+                scope.components[componentIndex] = scope.components[componentIndex].copy(
+                    pins = pins, model = ModelReference(definition.name, 1, ModelOrigin.PROJECT)
+                )
+            }
+        }
+        resolveCalls(root)
+        definitions.values.forEach { resolveCalls(it.scope) }
+
+        fun buildScope(scope: ScopeBuilder, ground: String?): CircuitModel =
+            CircuitModel(scope.nodes.map { ElectricalNode(it) }, emptyList(), scope.components.toList(), ground)
+
+        val library = definitions.values.map { definition ->
+            val bodyGround = if ("0" in definition.scope.nodes) "0" else null
+            SubcircuitDefinition(
+                ModelReference(definition.name, 1, ModelOrigin.PROJECT), definition.name,
+                definition.pins.map { SubcircuitPort(CircuitPin(it, it), it) },
+                buildScope(definition.scope, bodyGround)
+            )
+        }
+        val circuit = CircuitModel(root.nodes.map { ElectricalNode(it) }, emptyList(), root.components.toList(), "0",
+            subcircuits = library)
         val request = analysis ?: AnalysisRequest.OperatingPoint
-        // Checks grounding, pin mapping, SI ranges and analysis resource limits.
+        // Checks grounding, hierarchy, pin mapping, SI ranges and analysis resource limits.
         SpiceNetlistCompiler.compile(circuit, request)
         return Imported(circuit, request)
     }

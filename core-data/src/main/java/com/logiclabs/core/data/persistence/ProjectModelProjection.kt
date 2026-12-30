@@ -37,20 +37,27 @@ object ProjectModelProjection {
             "Model binding refers to an unknown component or model"
         }
         if (bindings.isEmpty()) return circuit
-        // Enforce nonblank model IDs with maximum length of 128
-        for (projectModelKey in bindings.values) {
-            require(projectModelKey.id.isNotBlank() && projectModelKey.id.length <= 128) { "Model ID must be nonblank and at most 128 characters" }
-        }
         val definitions = bindings.values.distinct().map { key ->
             val model = library.getValue(key)
-            require(model.id.isNotBlank() && model.id.length <= 128 && model.version > 0 && model.source.isNotBlank()) {
+            require(model.id.isNotBlank() && model.id.length <= 128 && model.version > 0 &&
+                model.source.isNotBlank() && model.source.length <= 4096 &&
+                model.content.length <= MAX_LOCAL_MODEL_CONTENT) {
                 "Invalid local model metadata"
             }
             CircuitLocalModel(model.id, model.version, model.source, model.content)
         }
-        val parsed = definitions.map { RestrictedSpiceModel.parse(it.content) }
-        require(parsed.groupBy { it.name }.values.all { entries -> entries.distinct().size == 1 }) {
+        val parsedByKey = definitions.associate { definition ->
+            ProjectModelKey(definition.id, definition.version) to RestrictedSpiceModel.parse(definition.content)
+        }
+        require(parsedByKey.values.groupBy { it.name }.values.all { entries -> entries.distinct().size == 1 }) {
             "Conflicting local model name"
+        }
+        for ((componentId, key) in bindings) {
+            val part = circuit.components.first { it.id == componentId }
+            val expected = RestrictedSpiceModel.expectedType(part.typeId)
+            require(expected != null && expected == parsedByKey.getValue(key).type) {
+                "Local model type does not match component"
+            }
         }
         val existing = circuit.localModels.associateBy { it.id to it.version }
         for (definition in definitions) {

@@ -69,8 +69,11 @@ configuration as needed; do not turn off certificate validation.
 Generic diode/LED/transistor models are not datasheet-calibrated. Verify
 against model-specific numerical references, not an assumed constant Vf.
 The current compiler and importer reject unsupported directives and components
-before JNI. Add host and device checks for nonlinear circuits, native cleanup,
-cancellation, model imports and repeated simulations before release.
+before JNI. Restricted `.SUBCKT`/`.ENDS` calls compile to generated
+`LL_SUBCKT_*` definitions; host JNI and isolated worker checks cover an
+imported subcircuit divider against the analytical endpoint. Add host and
+device checks for nonlinear circuits, native cleanup, cancellation, broader
+model imports and repeated simulations before release.
 
 ## 2026-12-25 verification
 

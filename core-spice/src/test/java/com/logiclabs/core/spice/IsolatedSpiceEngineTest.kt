@@ -55,6 +55,27 @@ class IsolatedSpiceEngineTest {
         assertEquals(10 * (1 - kotlin.math.exp(-1.0)), response.output().real.last(), 0.015)
     }
 
+    @Test fun importedSubcircuitReachesWorkerAndMatchesAnalyticalDivider() = runBlocking {
+        val imported = RestrictedSpiceImport.parse("""
+Subcircuit divider
+.subckt divider in out
+Rtop in mid 1k
+Rbot mid out 2k
+.ends divider
+V1 src 0 DC 10
+Xload src load divider
+Rload load 0 1k
+.op
+.end
+""".trimIndent())
+        val res = worker().analyze(imported.circuit, imported.analysis)
+        assertTrue(res.toString(), res is SimulationResult.Success)
+        val success = res as SimulationResult.Success
+        assertEquals(2.5, success.vectors.single {
+            it.name == "v(${success.nodeNames.getValue("load")})"
+        }.real.single(), 1e-8)
+    }
+
     @Test fun localModelBindingReachesWorkerAndMatchesAnalyticalDiodeSolution() = runBlocking {
         val circuit = CircuitModel(listOf("g", "in", "out").map(::ElectricalNode), emptyList(), listOf(
             part("V1", "voltage", "in", "g", "dc" to 5.0),
