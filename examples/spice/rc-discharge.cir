@@ -1,0 +1,5 @@
+LogicLabs RC discharge (5V initial, 1s time constant)
+R1 out 0 10k
+C1 out 0 100u IC=5
+.tran 1m 1 0 1m UIC
+.end

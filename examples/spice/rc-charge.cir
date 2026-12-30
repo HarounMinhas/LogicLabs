@@ -1,0 +1,6 @@
+LogicLabs RC charging from zero
+V1 in 0 DC 5
+R1 in out 10k
+C1 out 0 100u IC=0
+.tran 1m 1 0 1m UIC
+.end

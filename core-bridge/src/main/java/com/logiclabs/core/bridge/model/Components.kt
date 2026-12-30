@@ -40,12 +40,84 @@ sealed class PassiveComponent(
         override val socketA: Int,
         override val socketB: Int,
         val resistanceOhms: Long = 1000L
-    ) : PassiveComponent(id, socketA, socketB)
+    ) : PassiveComponent(id, socketA, socketB) {
+        init { require(resistanceOhms > 0) }
+    }
 
     data class Capacitor(
         override val id: String,
         override val socketA: Int,
         override val socketB: Int,
         val capacitancePicoFarads: Long = 100_000L // 100nF
+    ) : PassiveComponent(id, socketA, socketB) {
+        init { require(capacitancePicoFarads > 0) }
+    }
+
+    /** socketA is the anode; socketB is the cathode. */
+    data class Led(
+        override val id: String,
+        override val socketA: Int,
+        override val socketB: Int,
+        val forwardVoltage: Double = 2.0,
+        val dynamicResistanceOhms: Double = 20.0
+    ) : PassiveComponent(id, socketA, socketB) {
+        init {
+            require(forwardVoltage.isFinite() && forwardVoltage > 0)
+            require(dynamicResistanceOhms.isFinite() && dynamicResistanceOhms > 0)
+        }
+    }
+
+    /** socketA is positive; socketB is negative. */
+    data class Battery(
+        override val id: String,
+        override val socketA: Int,
+        override val socketB: Int,
+        val voltage: Double = 5.0,
+        val internalResistanceOhms: Double = 0.0
+    ) : PassiveComponent(id, socketA, socketB) {
+        init {
+            require(voltage.isFinite() && voltage > 0)
+            require(internalResistanceOhms.isFinite() && internalResistanceOhms >= 0)
+        }
+    }
+
+    /** Silicon diode with a piecewise-linear forward characteristic. */
+    data class Diode(
+        override val id: String,
+        override val socketA: Int,
+        override val socketB: Int,
+        val forwardVoltage: Double = 0.7,
+        val dynamicResistanceOhms: Double = 2.0
+    ) : PassiveComponent(id, socketA, socketB) {
+        init {
+            require(forwardVoltage.isFinite() && forwardVoltage > 0)
+            require(dynamicResistanceOhms.isFinite() && dynamicResistanceOhms > 0)
+        }
+    }
+
+    /** Three terminals: A and B are track ends; wiper is the adjustable tap. */
+    data class Potentiometer(
+        override val id: String,
+        override val socketA: Int,
+        override val socketB: Int,
+        val wiperSocket: Int,
+        val resistanceOhms: Long = 10000,
+        val position: Double = 0.5
+    ) : PassiveComponent(id, socketA, socketB) {
+        init {
+            require(resistanceOhms > 0)
+            require(position.isFinite() && position in 0.0..1.0)
+            require(wiperSocket != socketA && wiperSocket != socketB)
+        }
+        // Small contact resistance keeps endpoint positions well-conditioned.
+        val resistanceA get() = (resistanceOhms * position).coerceAtLeast(0.01)
+        val resistanceB get() = (resistanceOhms * (1 - position)).coerceAtLeast(0.01)
+    }
+
+    data class Switch(
+        override val id: String,
+        override val socketA: Int,
+        override val socketB: Int,
+        val closed: Boolean = false
     ) : PassiveComponent(id, socketA, socketB)
 }

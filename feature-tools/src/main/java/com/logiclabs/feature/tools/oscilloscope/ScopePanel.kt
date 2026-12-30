@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -11,7 +12,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
+import com.logiclabs.core.bridge.circuit.OscilloscopeBuffer
 import com.logiclabs.core.designsystem.theme.Dimens
 
 /** Hard ceiling on engine steps per display frame, so a slow timebase cannot stall the UI. */
@@ -51,25 +56,46 @@ fun ScopePanel(
     circuit: BreadboardCircuit,
     settings: ScopeSettings,
     modifier: Modifier = Modifier,
+    circuitVersion: Int = 0,
     onSample: (() -> Unit)? = null
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, settings) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) stopScopeAcquisition(settings)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     // Frame counter handed to OscilloscopeView as its redraw key: OscilloscopeBuffer is
     // a plain class, so Compose has no other way to notice that new samples arrived.
     var frame by remember { mutableIntStateOf(0) }
 
-    // Push the picker selections into the engine. Kept as its own effect so changing a
-    // probe takes effect immediately, even while STOPped.
-    LaunchedEffect(settings.probe1Socket, settings.probe2Socket) {
-        circuit.probe1Socket = settings.probe1Socket
-        circuit.probe2Socket = settings.probe2Socket
+    var previousInterval by remember(circuit) { androidx.compose.runtime.mutableFloatStateOf(settings.acquisitionIntervalMs) }
+    var acquisitionRevision by remember(circuit) { mutableIntStateOf(0) }
+    var previousCircuitVersion by remember(circuit) { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    LaunchedEffect(circuit, circuitVersion, settings.probe1Socket, settings.probe2Socket, settings.acquisitionIntervalMs) {
+        val intervalChanged = previousInterval != settings.acquisitionIntervalMs
+        if (updateScopeAcquisition(circuit, settings.probe1Socket, settings.probe2Socket, intervalChanged, previousCircuitVersion != circuitVersion)) {
+            acquisitionRevision++
+            frame++
+        }
+        previousInterval = settings.acquisitionIntervalMs
+        previousCircuitVersion = circuitVersion
     }
 
-    LaunchedEffect(settings.running, settings.acquisitionIntervalMs, circuit) {
+    LaunchedEffect(settings.running, settings.acquisitionIntervalMs, circuit, lifecycleOwner) {
         if (!settings.running) return@LaunchedEffect
         var lastNanos = 0L
         var carryMs = 0f
         while (true) {
             val now = withFrameNanos { it }
+            if (!settings.running) break
+            if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                lastNanos = 0L
+                carryMs = 0f
+                break
+            }
             val elapsedMs = if (lastNanos == 0L) NOMINAL_FRAME_MS else (now - lastNanos) / 1_000_000f
             lastNanos = now
 
@@ -88,13 +114,20 @@ fun ScopePanel(
         }
     }
 
+    // Hide stale buffers during the composition before the invalidation effect runs.
+    val commonReady = previousCircuitVersion == circuitVersion && previousInterval == settings.acquisitionIntervalMs
+    val emptyCh1 = remember(circuit) { OscilloscopeBuffer(circuit.scopeCh1.capacity) }
+    val emptyCh2 = remember(circuit) { OscilloscopeBuffer(circuit.scopeCh2.capacity) }
+    val ch1 = if (scopeChannelReady(commonReady, circuit.probe1Socket, settings.probe1Socket)) circuit.scopeCh1 else emptyCh1
+    val ch2 = if (scopeChannelReady(commonReady, circuit.probe2Socket, settings.probe2Socket)) circuit.scopeCh2 else emptyCh2
     val window = settings.windowSamples(circuit.scopeCh1.capacity)
-    val primaryBuffer = if (settings.channelMode == ScopeChannelMode.CH2) circuit.scopeCh2 else circuit.scopeCh1
+    val primaryBuffer = if (settings.channelMode == ScopeChannelMode.CH2) ch2 else ch1
     val frequencyHz = rememberTraceFrequencyHz(
         buffer = primaryBuffer,
         sampleIntervalMs = settings.acquisitionIntervalMs,
         windowSamples = window,
-        running = settings.running
+        running = settings.running,
+        acquisitionRevision = acquisitionRevision
     )
 
     Column(
@@ -102,8 +135,8 @@ fun ScopePanel(
         verticalArrangement = Arrangement.spacedBy(Dimens.Space2)
     ) {
         OscilloscopeView(
-            ch1Buffer = circuit.scopeCh1,
-            ch2Buffer = circuit.scopeCh2,
+            ch1Buffer = ch1,
+            ch2Buffer = ch2,
             timebaseMs = settings.timePerDivMs,
             voltsPerDiv = settings.voltsPerDiv,
             channelMode = settings.channelMode,
@@ -127,3 +160,19 @@ fun ScopePanel(
         )
     }
 }
+
+/** Discard only traces whose source or sampling period changed. */
+internal fun updateScopeAcquisition(circuit: BreadboardCircuit, probe1: Int?, probe2: Int?, intervalChanged: Boolean, circuitChanged: Boolean = false): Boolean {
+    val changed1 = circuit.probe1Socket != probe1
+    val changed2 = circuit.probe2Socket != probe2
+    if (changed1 || intervalChanged || circuitChanged) circuit.scopeCh1.clear()
+    if (changed2 || intervalChanged || circuitChanged) circuit.scopeCh2.clear()
+    circuit.probe1Socket = probe1
+    circuit.probe2Socket = probe2
+    return changed1 || changed2 || intervalChanged || circuitChanged
+}
+
+internal fun scopeChannelReady(commonReady: Boolean, appliedProbe: Int?, selectedProbe: Int?): Boolean =
+    commonReady && appliedProbe == selectedProbe
+
+internal fun stopScopeAcquisition(settings: ScopeSettings) { settings.running = false }

@@ -265,7 +265,7 @@ private fun buildTrace(
 ) {
     path.reset()
     val capacity = buffer.capacity
-    val count = window.coerceIn(1, capacity)
+    val count = minOf(window.coerceIn(1, capacity).toLong(), buffer.totalSamples).toInt()
     if (count < 2) return
 
     val samples = buffer.buffer

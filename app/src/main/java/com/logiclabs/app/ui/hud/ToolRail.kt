@@ -50,15 +50,16 @@ enum class ToolAction {
     FIT_VIEW,
     ROTATE,
     CLEAR,
-    DIAGRAM
+    DIAGRAM,
+    DETAILS
 }
 
 /**
  * Horizontally swipable tool ribbon inspired by professional EDA toolbars.
  *
  * Replaces the rigid 6-segment fixed bar with a side-scrollable ribbon of rounded
- * action pills (`Scroll`, `Wire`, `Select`, `ICs`, `Scope`, `Logic`, `Labs`, `Fit View`,
- * `Rotate`, `Clear`), plus a slim telemetry status line beneath it (`LATENCY`, `MODE`,
+ * action pills (`Scroll`, `Wire`, `Select`, `ICs`, `Scope`, `Logic`, `Project`, `Labs`,
+ * `Fit View`, `Rotate`, `Clear`), plus a slim telemetry status line beneath it (`LATENCY`, `MODE`,
  * `REALTIME`).
  */
 @Composable
@@ -141,6 +142,14 @@ fun ToolRail(
                 label = "LOGIC",
                 isActive = diagramActive,
                 onClick = { onAction(ToolAction.DIAGRAM) }
+            )
+
+            // Project metadata, saved settings and local model library
+            ToolRibbonPill(
+                icon = LogicIcons.Settings,
+                label = "PROJECT",
+                isActive = false,
+                onClick = { onAction(ToolAction.DETAILS) }
             )
 
             // Coursework Lab catalog

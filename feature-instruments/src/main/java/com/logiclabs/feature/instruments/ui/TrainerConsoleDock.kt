@@ -39,6 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.border
 import androidx.compose.runtime.getValue
@@ -49,6 +50,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.logiclabs.core.designsystem.theme.LogicLabsType
@@ -227,16 +231,27 @@ fun TrainerConsoleDock(
         onCircuitChanged()
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var lifecycleStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            lifecycleStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // --- Clock driver -------------------------------------------------------
     // Toggles clockState at the selected rate, capped at MaxUiTickHz.
-    LaunchedEffect(snapshot.clockRunning, snapshot.clockFrequencyHz, snapshot.masterPower) {
+    LaunchedEffect(snapshot.clockRunning, snapshot.clockFrequencyHz, snapshot.masterPower, lifecycleStarted, lifecycleOwner) {
         val hz = snapshot.clockFrequencyHz
-        if (!snapshot.clockRunning || !snapshot.masterPower || hz <= 0.0) return@LaunchedEffect
+        if (!lifecycleStarted || !snapshot.clockRunning || !snapshot.masterPower || hz <= 0.0) return@LaunchedEffect
         val effectiveHz = if (hz > MaxUiTickHz) MaxUiTickHz else hz
         // Two half-periods per cycle.
         val halfPeriodMs = (1000.0 / (effectiveHz * 2.0)).toLong().coerceAtLeast(8L)
-        while (true) {
-            delay(halfPeriodMs)
+        runClockTicks(halfPeriodMs, { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }) {
             circuit.clockState = !circuit.clockState
             circuit.step()
             snapshot.sync(circuit)
@@ -875,5 +890,14 @@ private fun StatusDot(isLive: Boolean, hasFault: Boolean) {
             radius = r * 0.34f,
             center = Offset(c.x - r * 0.22f, c.y - r * 0.24f),
         )
+    }
+}
+
+/** Check lifecycle after each delay so a stop cannot publish a late tick. */
+internal suspend fun runClockTicks(halfPeriodMs: Long, isStarted: () -> Boolean, tick: () -> Unit) {
+    while (true) {
+        delay(halfPeriodMs)
+        if (!isStarted()) return
+        tick()
     }
 }

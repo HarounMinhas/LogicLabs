@@ -25,6 +25,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":core-circuit"))
+    implementation(project(":core-data"))
     implementation(project(":core-digital"))
     implementation(project(":core-bridge"))
     implementation(project(":core-designsystem"))
@@ -36,6 +38,8 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation(libs.androidx.material3)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 

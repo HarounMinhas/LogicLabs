@@ -201,7 +201,7 @@ class CircuitShareBytecodeAdversarialStressTest {
 
     @Test
     fun testBadVersionRejection() {
-        val badVersions = listOf(0, 2, 3, 99, 255)
+        val badVersions = listOf(0, 4, 99, 255)
 
         for (ver in badVersions) {
             val payload = ByteArrayOutputStream().apply {

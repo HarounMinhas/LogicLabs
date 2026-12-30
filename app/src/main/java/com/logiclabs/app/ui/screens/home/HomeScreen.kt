@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,7 @@ import com.logiclabs.app.ui.sheets.BadgesSheet
 import com.logiclabs.core.bridge.circuit.BreadboardCircuit
 import com.logiclabs.core.data.persistence.ChipSpot
 import com.logiclabs.core.data.persistence.ProjectSummary
+import com.logiclabs.core.data.persistence.ProjectFileIO
 import com.logiclabs.core.data.persistence.WireSpot
 import com.logiclabs.core.data.progress.BadgeCatalog
 import com.logiclabs.core.data.progress.BenchStats
@@ -118,6 +120,8 @@ import com.logiclabs.feature.tools.courseware.ExperimentCatalog
 import com.logiclabs.feature.tools.courseware.LabCurriculum
 import com.logiclabs.feature.tools.courseware.LabExperiment
 import com.logiclabs.feature.tools.feedback.Haptics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -187,12 +191,44 @@ fun HomeScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val text = runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-                if (text != null && container.projects.import(text) != null) {
-                    Haptics.success(view)
+                try {
+                    val bytes = withContext(Dispatchers.IO) {
+                        requireNotNull(context.contentResolver.openInputStream(uri)) { "Cannot read project" }
+                            .use { ProjectFileIO.readBytes(it) }
+                    }
+                    val isEnvelope = bytes.size >= 4 && bytes[0] == 0x4c.toByte() && bytes[1] == 0x4c.toByte() &&
+                        bytes[2] == 0x50.toByte() && bytes[3] == 0x52.toByte()
+                    val imported = if (isEnvelope) {
+                        container.projects.importEnvelope(bytes)
+                        true
+                    } else container.projects.import(bytes.decodeToString(throwOnInvalidSequence = true)) != null
+                    if (imported) Haptics.success(view)
+                    else Toast.makeText(context, "Invalid or unsupported project", Toast.LENGTH_SHORT).show()
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "Project import failed", Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    }
+
+    var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val projectId = pendingExportId
+        pendingExportId = null
+        if (uri != null && projectId != null) scope.launch {
+            try {
+                val bytes = requireNotNull(container.projects.exportEnvelope(projectId)) { "Project no longer exists" }
+                withContext(Dispatchers.IO) {
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "Cannot write project" }
+                        .use { it.write(bytes) }
+                }
+                Haptics.success(view)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                Toast.makeText(context, e.message ?: "Project export failed", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -293,7 +329,7 @@ fun HomeScreen(
                         if (projects.isEmpty()) {
                             item(key = "projects-empty") {
                                 Text(
-                                    text = "No saved circuits yet. Build something on the bench and press SAVE — or import a shared .logiclabs.json above.",
+                                    text = "No saved circuits yet. Build something on the bench and press SAVE — or import a shared project above.",
                                     style = LogicLabsType.BodySm,
                                     color = TextTertiary,
                                     modifier = Modifier
@@ -308,6 +344,15 @@ fun HomeScreen(
                                     entered = entered,
                                     index = index,
                                     onClick = { onContinue(BenchRequest.Project(project.id)) },
+                                    onExport = {
+                                        try {
+                                            pendingExportId = project.id
+                                            exportLauncher.launch("circuit.logicpr")
+                                        } catch (e: Exception) {
+                                            pendingExportId = null
+                                            Toast.makeText(context, e.message ?: "Project export failed", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
                                     onDelete = { deletingProject = project }
                                 )
                             }
@@ -1273,6 +1318,7 @@ private fun ProjectCard(
     entered: Boolean,
     index: Int,
     onClick: () -> Unit,
+    onExport: () -> Unit,
     onDelete: () -> Unit
 ) {
     val (categoryLabel, categoryColor) = when {
@@ -1369,6 +1415,16 @@ private fun ProjectCard(
                         }
                     }
                 }
+            }
+            Box(
+                modifier = Modifier
+                    .size(Dimens.MinTouchTarget)
+                    .clip(RoundedCornerShape(Dimens.RadiusMd))
+                    .clickable(role = Role.Button, onClick = onExport)
+                    .semantics { contentDescription = "Export project ${project.title}" },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(LogicIcons.Export, contentDescription = null, tint = TextTertiary, modifier = Modifier.size(18.dp))
             }
             Box(
                 modifier = Modifier

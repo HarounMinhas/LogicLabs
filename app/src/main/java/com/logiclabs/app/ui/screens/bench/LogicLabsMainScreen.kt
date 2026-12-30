@@ -70,6 +70,7 @@ import com.logiclabs.app.ui.component.BenchDialog
 import com.logiclabs.app.ui.component.BenchDialogAction
 import com.logiclabs.app.ui.component.BenchDialogActionDivider
 import com.logiclabs.app.ui.component.BenchDialogTone
+import com.logiclabs.app.ui.component.ProjectDetailsDialog
 import com.logiclabs.app.ui.hud.CommandBar
 import com.logiclabs.app.ui.hud.ContextRibbon
 import com.logiclabs.app.ui.hud.ToolAction
@@ -86,6 +87,7 @@ import com.logiclabs.core.bridge.model.SimulationMode
 import com.logiclabs.core.bridge.model.JumperWire
 import com.logiclabs.core.bridge.model.WireColor
 import com.logiclabs.core.data.persistence.ProjectPersistence
+import com.logiclabs.core.data.persistence.SerializedProject
 import com.logiclabs.core.data.progress.Badge
 import com.logiclabs.core.data.session.SessionKind
 import com.logiclabs.core.data.settings.Settings
@@ -160,6 +162,8 @@ fun LogicLabsMainScreen(
     // saved) project file. Labs and the sandbox clear it; opening a project sets it.
     var currentProjectId by remember { mutableStateOf<String?>(null) }
     var currentProjectTitle by remember { mutableStateOf<String?>(null) }
+    var currentProjectMetadata by remember { mutableStateOf<SerializedProject?>(null) }
+    var projectDetailsOpen by remember { mutableStateOf(false) }
     var saveAsOpen by remember { mutableStateOf(false) }
     var shareDialogOpen by remember { mutableStateOf(false) }
     var confirmLeaveBench by remember { mutableStateOf(false) }
@@ -453,6 +457,7 @@ fun LogicLabsMainScreen(
         activeLab = lab
         currentProjectId = null
         currentProjectTitle = null
+        currentProjectMetadata = null
         bench.clearSelection()
         report = null
         candidateMatches = emptyList()
@@ -470,6 +475,7 @@ fun LogicLabsMainScreen(
         activeLab = null
         currentProjectId = null
         currentProjectTitle = null
+        currentProjectMetadata = null
         bench.clearSelection()
         report = null
         bench.lastVerificationPassed = null
@@ -495,6 +501,7 @@ fun LogicLabsMainScreen(
         }
         currentProjectId = project.id
         currentProjectTitle = project.title
+        currentProjectMetadata = project
         bench.clearSelection()
         report = null
         bench.lastVerificationPassed = null
@@ -511,11 +518,13 @@ fun LogicLabsMainScreen(
      */
     fun performSave(title: String) {
         scope.launch {
-            val base = ProjectPersistence.serialize(circuit, title, activeLab?.id)
+            val base = ProjectPersistence.serialize(circuit, title, activeLab?.id,
+                metadata = currentProjectMetadata)
             val withId = currentProjectId?.let { base.copy(id = it) } ?: base
             val stored = container.projects.save(withId)
             currentProjectId = stored.project.id
             currentProjectTitle = stored.project.title
+            currentProjectMetadata = stored.project
             container.session.recordProject(stored.project.id)
             if (stored.isNew) {
                 val earned = container.progress.incrementCircuitsBuilt()
@@ -560,6 +569,7 @@ fun LogicLabsMainScreen(
                         val draft = container.projects.loadDraft()
                         if (draft != null && (draft.chips.isNotEmpty() || draft.wires.isNotEmpty())) {
                             ProjectPersistence.deserialize(draft, circuit)
+                            currentProjectMetadata = draft
                             activeLab = draft.activeLabId?.let { id ->
                                 ExperimentCatalog.allLabs.find { it.id == id }
                             }
@@ -606,6 +616,10 @@ fun LogicLabsMainScreen(
     // Settings that the bench itself consumes: the armed wire colour and the afterglow
     // gate. Applied as the settings change, so a toggle in Settings lands here live.
     val settings by container.settings.settings.collectAsState(initial = Settings())
+    val activeModelBindings = remember(currentProjectMetadata, bench.topologyVersion) {
+        val ids = circuit.placedChips.map { it.placedIc.id }.toSet() + circuit.passives.map { it.id }.toSet()
+        currentProjectMetadata?.modelBindings?.filterKeys { it in ids } ?: emptyMap()
+    }
     LaunchedEffect(settings.defaultWireColor) {
         runCatching { WireColor.valueOf(settings.defaultWireColor) }
             .getOrNull()
@@ -625,8 +639,9 @@ fun LogicLabsMainScreen(
         container.projects.saveDraftAsync(
             ProjectPersistence.serialize(
                 circuit,
-                currentProjectTitle ?: defaultProjectTitle(activeLab),
-                activeLab?.id
+                currentProjectTitle ?: currentProjectMetadata?.title ?: defaultProjectTitle(activeLab),
+                activeLab?.id,
+                currentProjectMetadata
             ).copy(id = currentProjectId ?: "")
         )
     }
@@ -667,6 +682,7 @@ fun LogicLabsMainScreen(
                     when (action) {
                         ToolAction.CHIPS -> bench.overlay = Overlay.CHIP_CATALOG
                         ToolAction.SCOPE -> bench.overlay = Overlay.SCOPE
+                        ToolAction.DETAILS -> projectDetailsOpen = true
                         ToolAction.LABS -> bench.overlay = Overlay.LAB_CATALOG
                         ToolAction.ROAM -> {
                             bench.boardMode = BoardMode.ROAM
@@ -773,6 +789,11 @@ fun LogicLabsMainScreen(
                 } else {
                     BreadboardCanvas(
                         circuit = circuit,
+                        simulationEngine = container.spiceEngine,
+                        educationalEngine = container.educationalEngine,
+                        digitalEngine = container.digitalEngine,
+                        localModels = currentProjectMetadata?.localModels ?: emptyList(),
+                        modelBindings = activeModelBindings,
                         modifier = Modifier.fillMaxSize(),
                         activeWireColor = bench.activeWireColor,
                         defaultWireManhattan = settings.defaultRoutingManhattan,
@@ -818,7 +839,7 @@ fun LogicLabsMainScreen(
                 )
             )
         }
-    ) { _ ->
+    ) { scaffoldPadding ->
         // Landscape side notches (and portrait corner cutouts): the bench stays
         // edge-to-edge, but no pane is ever laid out under the camera cutout. This
         // consumes the horizontal cutout for everything below, so the command bar's
@@ -828,6 +849,7 @@ fun LogicLabsMainScreen(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(scaffoldPadding)
                     .windowInsetsPadding(cutoutHorizontal)
                     .background(CanvasBackground)
             ) {
@@ -856,6 +878,7 @@ fun LogicLabsMainScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(scaffoldPadding)
                     .windowInsetsPadding(cutoutHorizontal)
                     .background(CanvasBackground)
             ) {
@@ -897,6 +920,7 @@ fun LogicLabsMainScreen(
 
         Overlay.SCOPE -> ScopeSheet(
             circuit = circuit,
+            circuitVersion = bench.topologyVersion,
             onDismiss = { bench.overlay = Overlay.NONE },
             onSample = { bench.syncFromCircuit() }
         )
@@ -944,9 +968,40 @@ fun LogicLabsMainScreen(
 
     var pendingExitAfterSave by remember { mutableStateOf(false) }
 
+    if (projectDetailsOpen) {
+        val base = ProjectPersistence.serialize(
+            circuit,
+            currentProjectTitle ?: currentProjectMetadata?.title ?: defaultProjectTitle(activeLab),
+            activeLab?.id,
+            metadata = currentProjectMetadata
+        ).copy(id = currentProjectId ?: "")
+        ProjectDetailsDialog(
+            initial = base,
+            componentIds = circuit.placedChips.map { it.placedIc.id } +
+                circuit.passives.map { it.id },
+            onConfirm = { updated ->
+                currentProjectMetadata = updated
+                if (currentProjectId != null || updated.title != base.title) {
+                    currentProjectTitle = updated.title
+                }
+                projectDetailsOpen = false
+                if (settings.autosaveEnabled) {
+                    container.projects.saveDraftAsync(
+                        updated.copy(
+                            title = currentProjectTitle ?: updated.title,
+                            activeLabId = activeLab?.id,
+                            id = currentProjectId ?: ""
+                        )
+                    )
+                }
+            },
+            onDismiss = { projectDetailsOpen = false }
+        )
+    }
+
     if (saveAsOpen) {
         SaveProjectDialog(
-            defaultTitle = currentProjectTitle ?: defaultProjectTitle(activeLab),
+            defaultTitle = currentProjectTitle ?: currentProjectMetadata?.title ?: defaultProjectTitle(activeLab),
             onConfirm = { title ->
                 saveAsOpen = false
                 performSave(title)
